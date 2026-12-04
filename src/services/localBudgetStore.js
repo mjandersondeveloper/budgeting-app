@@ -1,4 +1,5 @@
 import { categories, categoryGroups } from '../data/categories'
+import { activitySourceIds } from '../data/activitySources'
 
 const STORAGE_KEY = 'household-budget-phase1-v1'
 const categoryIds = new Set(categories.map((category) => category.id))
@@ -22,6 +23,7 @@ export function createInitialBudgetData(month) {
     month,
     budgetTemplate: {},
     budgetsByMonth: {},
+    chaseResetActivityIdsByMonth: {},
     activities: [],
     customCategories: [],
     categoryNameOverrides: {},
@@ -97,6 +99,7 @@ export function importBudgetBackup(serialized) {
       !activity.id ||
       activity.id.includes('/') ||
       activity.id.length > 128 ||
+      !activitySourceIds.has(activity.source) ||
       typeof activity.description !== 'string' ||
       !activity.description.trim() ||
       activity.description.length > 100 ||
@@ -111,6 +114,29 @@ export function importBudgetBackup(serialized) {
     }
   }
 
+  const chaseResetActivityIdsByMonth = data.chaseResetActivityIdsByMonth ?? {}
+  if (
+    !isRecord(chaseResetActivityIdsByMonth) ||
+    Object.entries(chaseResetActivityIdsByMonth).some(([month, activityIds]) => {
+      if (
+        !isValidMonthKey(month) ||
+        !Array.isArray(activityIds) ||
+        activityIds.length > 2000
+      ) {
+        return true
+      }
+
+      return activityIds.some((id) =>
+        typeof id !== 'string' ||
+        !id ||
+        id.includes('/') ||
+        id.length > 128
+      )
+    })
+  ) {
+    throw new Error('The backup contains an invalid Chase total checkpoint.')
+  }
+
   validateBudgets(data.budgetTemplate, validCategoryIds)
   for (const [month, budgets] of Object.entries(data.budgetsByMonth)) {
     if (!isValidMonthKey(month) || !isRecord(budgets)) {
@@ -123,6 +149,7 @@ export function importBudgetBackup(serialized) {
     month: isValidMonthKey(data.month) ? data.month : getMonthFallback(),
     budgetTemplate: data.budgetTemplate,
     budgetsByMonth: data.budgetsByMonth,
+    chaseResetActivityIdsByMonth,
     activities: data.activities,
     customCategories,
     categoryNameOverrides,
@@ -168,6 +195,7 @@ function migrateLegacyCategoryData(data) {
         ? {
             ...activity,
             categoryId: retiredCategoryIds[activity.categoryId] ?? activity.categoryId,
+            source: activity.source ?? 'unassigned',
           }
         : activity,
     ),

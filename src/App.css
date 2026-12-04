@@ -1112,6 +1112,52 @@
   background: #f4faf5;
 }
 
+.chase-total-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 18px;
+  padding: 17px 19px;
+  border-color: #e4e9e3;
+}
+
+.chase-total-copy .eyebrow {
+  margin: 0 0 5px;
+  color: #748579;
+}
+
+.chase-total-copy h2 {
+  margin: 0;
+  color: #34463a;
+  font-size: 16px;
+}
+
+.chase-total-copy > p:last-child {
+  max-width: 580px;
+  margin: 5px 0 0;
+  color: #879188;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.chase-total-amount {
+  color: #34463a;
+  font-size: clamp(20px, 2vw, 26px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chase-total-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.chase-total-actions > .button {
+  white-space: nowrap;
+}
+
 .setup-callout strong {
   color: #46634d;
   font-size: 14px;
@@ -1699,7 +1745,8 @@
   color: #536257;
 }
 
-.category-form-error {
+.category-form-error,
+.activity-form-error {
   margin: -4px 0 0;
   color: #a14837;
   font-size: 13px;
@@ -1986,6 +2033,25 @@
   .setup-callout {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .chase-total-panel {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 15px;
+  }
+
+  .chase-total-amount {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .chase-total-actions {
+    grid-column: 1 / -1;
+  }
+
+  .chase-total-actions > .button {
+    width: 100%;
   }
 
   .panel-toolbar {

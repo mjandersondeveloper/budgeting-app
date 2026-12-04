@@ -89,6 +89,7 @@ describe('Firestore household access rules', () => {
       amountCents: 5234,
       categoryId: 'food:groceries',
       date: '2026-01-12',
+      source: 'chase',
       note: '',
       updatedAt: serverTimestamp(),
     }
@@ -101,6 +102,29 @@ describe('Firestore household access rules', () => {
       doc(db, 'households', 'andersons', 'activities', 'activity-invalid'),
       { ...validActivity, id: 'activity-invalid', amountCents: -1 },
     ))
+    await assertFails(setDoc(
+      doc(db, 'households', 'andersons', 'activities', 'activity-invalid-source'),
+      { ...validActivity, id: 'activity-invalid-source', source: 'unknown' },
+    ))
+  })
+
+  it('allows monthly Chase reset checkpoints but rejects malformed checkpoint data', async () => {
+    const db = testEnvironment.authenticatedContext(
+      'member-1',
+      { email_verified: true },
+    ).firestore()
+    const monthRef = doc(db, 'households', 'andersons', 'monthlyBudgets', '2026-01')
+
+    await assertSucceeds(setDoc(monthRef, {
+      amounts: { 'home:mortgage': 120000 },
+      chaseResetActivityIds: ['activity-1', 'activity-2'],
+      updatedAt: serverTimestamp(),
+    }))
+    await assertFails(setDoc(monthRef, {
+      amounts: { 'home:mortgage': 120000 },
+      chaseResetActivityIds: 'activity-1',
+      updatedAt: serverTimestamp(),
+    }))
   })
 
   it('denies access to unverified, unauthenticated, and non-member users', async () => {

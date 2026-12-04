@@ -35,6 +35,24 @@ export function validateBudgetData(data) {
     throw new HttpsError('invalid-argument', 'The selected backup has too many custom categories.')
   }
 
+  const chaseResetActivityIdsByMonth = data.chaseResetActivityIdsByMonth ?? {}
+  if (
+    !isRecord(chaseResetActivityIdsByMonth) ||
+    Object.entries(chaseResetActivityIdsByMonth).some(([month, activityIds]) =>
+      !/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(month) ||
+      !Array.isArray(activityIds) ||
+      activityIds.length > 2000 ||
+      activityIds.some((id) =>
+        typeof id !== 'string' ||
+        !id ||
+        id.includes('/') ||
+        id.length > 128,
+      ),
+    )
+  ) {
+    throw new HttpsError('invalid-argument', 'The selected backup has an invalid Chase total checkpoint.')
+  }
+
   const activityIds = new Set()
   for (const activity of data.activities) {
     if (
@@ -43,6 +61,10 @@ export function validateBudgetData(data) {
       !activity.id ||
       activity.id.includes('/') ||
       activityIds.has(activity.id) ||
+      (
+        activity.source !== undefined &&
+        !['chase', 'huntington', 'other', 'unassigned'].includes(activity.source)
+      ) ||
       typeof activity.description !== 'string' ||
       !activity.description.trim() ||
       activity.description.length > 100 ||
@@ -59,7 +81,11 @@ export function validateBudgetData(data) {
     activityIds.add(activity.id)
   }
 
-  const writeCount = 1 + monthEntries.length + data.activities.length
+  const monthKeys = new Set([
+    ...monthEntries.map(([month]) => month),
+    ...Object.keys(chaseResetActivityIdsByMonth),
+  ])
+  const writeCount = 1 + monthKeys.size + data.activities.length
   if (writeCount > 500) {
     throw new HttpsError(
       'failed-precondition',

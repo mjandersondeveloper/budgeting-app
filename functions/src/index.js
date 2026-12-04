@@ -168,9 +168,15 @@ export const importLocalBudgetData = onCall({ region: REGION }, async (request) 
       categoryNameOverrides: data.categoryNameOverrides,
       updatedAt: FieldValue.serverTimestamp(),
     })
-    for (const [month, amounts] of Object.entries(data.budgetsByMonth)) {
+    const monthKeys = new Set([
+      ...Object.keys(data.budgetsByMonth),
+      ...Object.keys(data.chaseResetActivityIdsByMonth ?? {}),
+    ])
+    for (const month of monthKeys) {
       transaction.create(monthsRef.doc(month), {
-        amounts,
+        amounts: data.budgetsByMonth[month] ?? {},
+        chaseResetActivityIds:
+          data.chaseResetActivityIdsByMonth?.[month] ?? [],
         updatedAt: FieldValue.serverTimestamp(),
       })
     }
@@ -181,6 +187,7 @@ export const importLocalBudgetData = onCall({ region: REGION }, async (request) 
         amountCents: activity.amountCents,
         categoryId: activity.categoryId,
         date: activity.date,
+        source: activity.source ?? 'unassigned',
         note: activity.note ?? '',
         updatedAt: FieldValue.serverTimestamp(),
       })

@@ -198,6 +198,24 @@ body,
 .setup-callout {
   border-color: #31523a;
   background: #1b2b20;
+}
+
+.chase-total-panel {
+  border-color: #34443a;
+  background: #202b23;
+}
+
+.chase-total-copy .eyebrow {
+  color: #9eaca2;
+}
+
+.chase-total-copy h2,
+.chase-total-amount {
+  color: #dce5de;
+}
+
+.chase-total-copy > p:last-child {
+  color: #9eaca2;
   color: #dce5de;
 }
 
@@ -480,7 +498,8 @@ body,
   color: #dce5de;
 }
 
-.category-form-error {
+.category-form-error,
+.activity-form-error {
   color: #ffaaa1;
 }
 
