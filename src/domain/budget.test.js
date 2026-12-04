@@ -5,6 +5,7 @@ import {
   parseMoneyToCents,
   summarizeBudget,
 } from './budget'
+import { getChaseChargeTotalCents } from './chaseCharges'
 
 const groups = [
   {
@@ -216,6 +217,66 @@ describe('summarizeBudget', () => {
 
     expect(credits).toMatchObject({ name: 'Credits', type: 'income' })
     expect(summary.actualIncomeCents).toBe(2450)
+  })
+})
+
+describe('getChaseChargeTotalCents', () => {
+  it('adds Chase expenses, subtracts Chase credits, and ignores other activity', () => {
+    const categoryGroups = buildCategoryGroups()
+    const activities = [
+      {
+        id: 'chase-expense',
+        categoryId: 'monthly-misc:kroger-giant-eagle',
+        amountCents: 5000,
+        source: 'chase',
+      },
+      {
+        id: 'huntington-expense',
+        categoryId: 'monthly-misc:kroger-giant-eagle',
+        amountCents: 4000,
+        source: 'huntington',
+      },
+      {
+        id: 'other-expense',
+        categoryId: 'monthly-misc:kroger-giant-eagle',
+        amountCents: 3000,
+        source: 'other',
+      },
+      {
+        id: 'chase-debt-payment',
+        categoryId: 'debt:debt',
+        amountCents: 2000,
+        source: 'chase',
+      },
+      {
+        id: 'chase-paycheck',
+        categoryId: 'income:marcus-after-tax-income',
+        amountCents: 100000,
+        source: 'chase',
+      },
+      {
+        id: 'chase-credit',
+        categoryId: 'income:credits',
+        amountCents: 1250,
+        source: 'chase',
+      },
+      {
+        id: 'legacy-expense',
+        categoryId: 'monthly-misc:kroger-giant-eagle',
+        amountCents: 2000,
+        source: 'unassigned',
+      },
+    ]
+
+    expect(getChaseChargeTotalCents({
+      groups: categoryGroups,
+      activities,
+    })).toBe(3750)
+    expect(getChaseChargeTotalCents({
+      groups: categoryGroups,
+      activities,
+      excludedActivityIds: ['chase-expense'],
+    })).toBe(-1250)
   })
 })
 

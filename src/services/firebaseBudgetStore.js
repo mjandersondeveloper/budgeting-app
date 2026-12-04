@@ -36,6 +36,7 @@ export function subscribeToHouseholdBudget(householdId, onData, onError) {
   const householdPath = `households/${householdId}`
   let config
   let budgetsByMonth
+  let chaseResetActivityIdsByMonth
   let activities
   let configLoaded = false
   let budgetsLoaded = false
@@ -48,6 +49,7 @@ export function subscribeToHouseholdBudget(householdId, onData, onError) {
       month: getCurrentMonthKey(),
       budgetTemplate: config.budgetTemplate ?? {},
       budgetsByMonth,
+      chaseResetActivityIdsByMonth,
       activities,
       customCategories: config.customCategories ?? [],
       categoryNameOverrides: config.categoryNameOverrides ?? {},
@@ -79,6 +81,16 @@ export function subscribeToHouseholdBudget(householdId, onData, onError) {
             monthDocument.data().amounts ?? {},
           ]),
         )
+        chaseResetActivityIdsByMonth = Object.fromEntries(
+          snapshot.docs
+            .filter((monthDocument) =>
+              Array.isArray(monthDocument.data().chaseResetActivityIds),
+            )
+            .map((monthDocument) => [
+              monthDocument.id,
+              monthDocument.data().chaseResetActivityIds,
+            ]),
+        )
         budgetsLoaded = true
         emit()
       },
@@ -90,7 +102,7 @@ export function subscribeToHouseholdBudget(householdId, onData, onError) {
         activities = snapshot.docs.map((activityDocument) => {
           const activity = activityDocument.data()
           delete activity.updatedAt
-          return activity
+          return { ...activity, source: activity.source ?? 'unassigned' }
         })
         activitiesLoaded = true
         emit()
@@ -127,10 +139,20 @@ export async function loadHouseholdBudgetData(householdId) {
         monthDocument.data().amounts ?? {},
       ]),
     ),
+    chaseResetActivityIdsByMonth: Object.fromEntries(
+      monthsSnapshot.docs
+        .filter((monthDocument) =>
+          Array.isArray(monthDocument.data().chaseResetActivityIds),
+        )
+        .map((monthDocument) => [
+          monthDocument.id,
+          monthDocument.data().chaseResetActivityIds,
+        ]),
+    ),
     activities: activitiesSnapshot.docs.map((activityDocument) => {
       const activity = activityDocument.data()
       delete activity.updatedAt
-      return activity
+      return { ...activity, source: activity.source ?? 'unassigned' }
     }),
     customCategories: config.customCategories ?? [],
     categoryNameOverrides: config.categoryNameOverrides ?? {},
@@ -159,12 +181,27 @@ export async function saveHouseholdBudgetData(householdId, previousData, nextDat
   const monthKeys = new Set([
     ...Object.keys(previousData.budgetsByMonth ?? {}),
     ...Object.keys(nextData.budgetsByMonth ?? {}),
+    ...Object.keys(previousData.chaseResetActivityIdsByMonth ?? {}),
+    ...Object.keys(nextData.chaseResetActivityIdsByMonth ?? {}),
   ])
   for (const month of monthKeys) {
     const previousAmounts = previousData.budgetsByMonth?.[month] ?? {}
     const nextAmounts = nextData.budgetsByMonth?.[month] ?? {}
-    if (!sameValue(previousAmounts, nextAmounts)) {
-      writes.push(updateMonthBudgets(householdPath, month, previousAmounts, nextAmounts))
+    const previousCheckpoint =
+      previousData.chaseResetActivityIdsByMonth?.[month] ?? []
+    const nextCheckpoint = nextData.chaseResetActivityIdsByMonth?.[month] ?? []
+    if (
+      !sameValue(previousAmounts, nextAmounts) ||
+      !sameValue(previousCheckpoint, nextCheckpoint)
+    ) {
+      writes.push(updateMonthBudgets(
+        householdPath,
+        month,
+        previousAmounts,
+        nextAmounts,
+        previousCheckpoint,
+        nextCheckpoint,
+      ))
     }
   }
 
@@ -229,14 +266,44 @@ async function updateConfig(householdPath, previousData, nextData, changedFields
   })
 }
 
-async function updateMonthBudgets(householdPath, month, previousAmounts, nextAmounts) {
+async function updateMonthBudgets(
+  householdPath,
+  month,
+  previousAmounts,
+  nextAmounts,
+  previousCheckpoint,
+  nextCheckpoint,
+) {
   const monthRef = doc(firestore, householdPath, 'monthlyBudgets', month)
   await runTransaction(firestore, async (transaction) => {
     const snapshot = await transaction.get(monthRef)
-    const current = snapshot.exists() ? snapshot.data().amounts ?? {} : {}
+    const currentDocument = snapshot.exists() ? snapshot.data() : {}
+    const current = currentDocument.amounts ?? {}
     const amounts = mergeMapChanges(current, previousAmounts, nextAmounts)
-    transaction.set(monthRef, { amounts, updatedAt: serverTimestamp() })
+    const chaseResetActivityIds = mergeSetChanges(
+      currentDocument.chaseResetActivityIds ?? [],
+      previousCheckpoint,
+      nextCheckpoint,
+    )
+    transaction.set(monthRef, {
+      amounts,
+      chaseResetActivityIds,
+      updatedAt: serverTimestamp(),
+    })
   })
+}
+
+function mergeSetChanges(current, previous, next) {
+  const merged = new Set(current)
+  const previousSet = new Set(previous)
+  const nextSet = new Set(next)
+  for (const value of nextSet) {
+    if (!previousSet.has(value)) merged.add(value)
+  }
+  for (const value of previousSet) {
+    if (!nextSet.has(value)) merged.delete(value)
+  }
+  return [...merged]
 }
 
 function mergeMapChanges(current, previous, next) {

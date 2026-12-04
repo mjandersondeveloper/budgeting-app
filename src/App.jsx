@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildCategoryGroups } from './data/categories'
+import { activitySources, getActivitySourceLabel } from './data/activitySources'
 import {
   formatMoney,
   getCurrentMonthKey,
@@ -8,6 +9,7 @@ import {
   parseMoneyToCents,
   summarizeBudget,
 } from './domain/budget'
+import { getChaseChargeTotalCents } from './domain/chaseCharges'
 import { importBudgetCsv } from './services/csvImport'
 import { serializeCsv } from './services/csvExport'
 import {
@@ -124,6 +126,16 @@ export function App({
     () => summarizeBudget({ groups, budgets, activities: monthActivities }),
     [groups, budgets, monthActivities],
   )
+  const chaseTotalCents = useMemo(
+    () => getChaseChargeTotalCents({
+      groups,
+      activities: monthActivities,
+      excludedActivityIds: data?.chaseResetActivityIdsByMonth?.[month] ?? [],
+    }),
+    [groups, monthActivities, data?.chaseResetActivityIdsByMonth, month],
+  )
+  const hasChaseResetCheckpoint =
+    (data?.chaseResetActivityIdsByMonth?.[month]?.length ?? 0) > 0
 
   function persist(nextData) {
     if (shared) {
@@ -198,6 +210,10 @@ export function App({
       setError('Choose a category and date.')
       return false
     }
+    if (!activitySources.some((source) => source.id === formValues.source)) {
+      setError('Choose a source for this activity.')
+      return false
+    }
 
     const activity = {
       id: editingActivity?.id ?? createId(),
@@ -205,6 +221,7 @@ export function App({
       amountCents,
       categoryId: category.id,
       date: formValues.date,
+      source: formValues.source,
       note: formValues.note.trim(),
     }
     const nextActivities = editingActivity
@@ -216,6 +233,99 @@ export function App({
     setShowActivityForm(false)
     setNotice(editingActivity ? 'Activity updated.' : 'Activity added.')
     return true
+  }
+
+  async function saveChaseResetCheckpoint(activityIds, successMessage, errorAction) {
+    const previousData = dataRef.current
+    const selectedMonth = previousData?.month ?? month
+    const chaseResetActivityIdsByMonth = {
+      ...(previousData.chaseResetActivityIdsByMonth ?? {}),
+    }
+    if (activityIds.length) {
+      chaseResetActivityIdsByMonth[selectedMonth] = activityIds
+    } else {
+      delete chaseResetActivityIdsByMonth[selectedMonth]
+    }
+    const nextData = {
+      ...previousData,
+      chaseResetActivityIdsByMonth,
+    }
+
+    setError('')
+    setNotice('')
+    dataRef.current = nextData
+    setData(nextData)
+
+    if (!shared) {
+      try {
+        saveBudgetData(nextData)
+        setNotice(successMessage(selectedMonth))
+      } catch (saveError) {
+        dataRef.current = previousData
+        setData(previousData)
+        setError(saveError.message)
+      }
+      return
+    }
+
+    pendingSavesRef.current += 1
+    setIsSaving(true)
+    const saveOperation = saveQueueRef.current.then(() =>
+      saveHouseholdBudgetData(householdId, previousData, nextData),
+    )
+    saveQueueRef.current = saveOperation.catch(() => undefined)
+    try {
+      await saveOperation
+      setNotice(successMessage(selectedMonth))
+    } catch (saveError) {
+      setNotice('')
+      try {
+        const refreshed = await loadHouseholdBudgetData(householdId)
+        const latestData = { ...refreshed, month: selectedMonth }
+        dataRef.current = latestData
+        setData(latestData)
+        setError(`Chase charges could not be ${errorAction}: ${saveError.message}`)
+      } catch (refreshError) {
+        setError(
+          `Chase charges could not be ${errorAction}: ${saveError.message}. Latest shared data could not be reloaded: ${refreshError.message}`,
+        )
+      }
+    } finally {
+      pendingSavesRef.current -= 1
+      if (pendingSavesRef.current === 0) setIsSaving(false)
+    }
+  }
+
+  async function resetChaseTotal() {
+    if (!window.confirm(
+      `Reset the Chase running total for ${getMonthLabel(month)}? Existing activities will stay in your budget history and will no longer count toward the Chase total. Newly added Chase charges will count.`,
+    )) {
+      return
+    }
+
+    const selectedMonth = dataRef.current?.month ?? month
+    const activityIds = (dataRef.current?.activities ?? [])
+      .filter((activity) => activity.date?.slice(0, 7) === selectedMonth)
+      .map((activity) => activity.id)
+    await saveChaseResetCheckpoint(
+      activityIds,
+      (savedMonth) => `Chase running total reset for ${getMonthLabel(savedMonth)}.`,
+      'reset',
+    )
+  }
+
+  async function includePriorChaseCharges() {
+    if (!window.confirm(
+      `Include all previously recorded Chase charges for ${getMonthLabel(month)} again? This removes the current reset point but keeps all activity history.`,
+    )) {
+      return
+    }
+
+    await saveChaseResetCheckpoint(
+      [],
+      (savedMonth) => `Previously recorded Chase charges are included for ${getMonthLabel(savedMonth)}.`,
+      'restored',
+    )
   }
 
   function deleteActivity(activity) {
@@ -412,7 +522,7 @@ export function App({
 
   function exportActivityCsv() {
     const rows = [
-      ['Date', 'Description', 'Category Group', 'Category', 'Type', 'Amount', 'Note'],
+      ['Date', 'Description', 'Category Group', 'Category', 'Type', 'Amount', 'Source', 'Note'],
       ...activities.map((activity) => {
         const category = categoryById[activity.categoryId]
         const group = groups.find((item) => item.id === category?.groupId)
@@ -423,6 +533,7 @@ export function App({
           category?.name ?? '',
           category?.type ?? '',
           (activity.amountCents / 100).toFixed(2),
+          getActivitySourceLabel(activity.source),
           activity.note,
         ]
       }),
@@ -574,7 +685,7 @@ export function App({
             </span>
           </div>
 
-          {(error || notice) && !categoryFormGroupId && (
+          {(error || notice) && !categoryFormGroupId && !showActivityForm && (
             <div className={`message ${error ? 'message-error' : 'message-success'}`} role={error ? 'alert' : 'status'}>
               <span>{error || notice}</span>
               <button
@@ -611,6 +722,11 @@ export function App({
               activities={sortedActivities}
               groups={groups}
               categoryById={categoryById}
+              chaseTotalCents={chaseTotalCents}
+              hasChaseResetCheckpoint={hasChaseResetCheckpoint}
+              isSaving={isSaving}
+              onResetChaseTotal={resetChaseTotal}
+              onIncludePriorChaseCharges={includePriorChaseCharges}
               onEdit={(activity) => {
                 setEditingActivity(activity)
                 setShowActivityForm(true)
@@ -675,6 +791,7 @@ export function App({
         <ActivityForm
           activity={editingActivity}
           groups={groups}
+          error={error}
           onClose={() => {
             setShowActivityForm(false)
             setEditingActivity(null)
@@ -1042,7 +1159,11 @@ function ActivityList({
             </div>
             <div className="activity-main">
               <strong>{activity.description}</strong>
-              <span>{category?.name ?? 'Unknown category'}{group ? ` · ${group.name}` : ''}</span>
+              <span>
+                {category?.name ?? 'Unknown category'}
+                {group ? ` · ${group.name}` : ''}
+                {` · ${getActivitySourceLabel(activity.source)}`}
+              </span>
             </div>
             <time className="activity-date" dateTime={activity.date}>{formatActivityDate(activity.date)}</time>
             <strong className={`activity-amount ${category?.type === 'income' ? 'amount-income' : ''}`}>
@@ -1074,6 +1195,11 @@ function ActivityPage({
   activities,
   groups,
   categoryById,
+  chaseTotalCents,
+  hasChaseResetCheckpoint,
+  isSaving,
+  onResetChaseTotal,
+  onIncludePriorChaseCharges,
   onEdit,
   onDelete,
   onAdd,
@@ -1097,6 +1223,13 @@ function ActivityPage({
             <span>Add activity</span>
           </button>
         }
+      />
+      <ChaseTotalPanel
+        chaseTotalCents={chaseTotalCents}
+        hasResetCheckpoint={hasChaseResetCheckpoint}
+        isSaving={isSaving}
+        onReset={onResetChaseTotal}
+        onIncludePriorCharges={onIncludePriorChaseCharges}
       />
       <section className="panel activity-panel">
         <div className="panel-toolbar">
@@ -1126,6 +1259,48 @@ function ActivityPage({
         )}
       </section>
     </>
+  )
+}
+
+function ChaseTotalPanel({
+  chaseTotalCents,
+  hasResetCheckpoint,
+  isSaving,
+  onReset,
+  onIncludePriorCharges,
+}) {
+  return (
+    <section className="panel chase-total-panel" aria-label="Chase credit card running total">
+      <div className="chase-total-copy">
+        <p className="eyebrow">CHASE CREDIT CARD</p>
+        <h2>Running charge total</h2>
+        <p>
+          Chase expenses minus Chase credits since the last reset. Card payments,
+          Huntington, and Other activities are excluded.
+        </p>
+      </div>
+      <strong className="chase-total-amount">{formatMoney(chaseTotalCents)}</strong>
+      <div className="chase-total-actions">
+        <button
+          className="button button-secondary"
+          type="button"
+          disabled={isSaving}
+          onClick={onReset}
+        >
+          {isSaving ? 'Saving…' : 'Reset Chase total'}
+        </button>
+        {hasResetCheckpoint && (
+          <button
+            className="button button-secondary"
+            type="button"
+            disabled={isSaving}
+            onClick={onIncludePriorCharges}
+          >
+            Include prior charges
+          </button>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -1469,7 +1644,7 @@ function CategoryForm({ category, group, error, onClose, onSubmit }) {
   )
 }
 
-function ActivityForm({ activity, groups, onClose, onSubmit }) {
+function ActivityForm({ activity, groups, error, onClose, onSubmit }) {
   const [description, setDescription] = useState(activity?.description ?? '')
   const [amount, setAmount] = useState(
     activity ? (activity.amountCents / 100).toFixed(2) : '',
@@ -1478,11 +1653,14 @@ function ActivityForm({ activity, groups, onClose, onSubmit }) {
     activity?.categoryId ?? groups.flatMap((group) => group.categories)[0].id,
   )
   const [date, setDate] = useState(activity?.date ?? getTodayDate())
+  const [source, setSource] = useState(
+    activity?.source && activity.source !== 'unassigned' ? activity.source : '',
+  )
   const [note, setNote] = useState(activity?.note ?? '')
 
   function submit(event) {
     event.preventDefault()
-    const saved = onSubmit({ description, amount, categoryId, date, note })
+    const saved = onSubmit({ description, amount, categoryId, date, source, note })
     if (saved) {
       setDescription('')
       setAmount('')
@@ -1531,6 +1709,7 @@ function ActivityForm({ activity, groups, onClose, onSubmit }) {
           <button className="dialog-close" onClick={onClose} aria-label="Close form">×</button>
         </div>
         <form className="activity-form" onSubmit={submit}>
+          {error && <p className="activity-form-error" role="alert">{error}</p>}
           <label>
             <span>Description</span>
             <input
@@ -1580,6 +1759,21 @@ function ActivityForm({ activity, groups, onClose, onSubmit }) {
                 </optgroup>
               ))}
             </select>
+          </label>
+          <label>
+            <span>Source</span>
+            <select
+              value={source}
+              onChange={(event) => setSource(event.target.value)}
+            >
+              <option value="">Choose a source</option>
+              {activitySources.map((item) => (
+                <option value={item.id} key={item.id}>{item.name}</option>
+              ))}
+            </select>
+            {activity?.source === 'unassigned' && (
+              <small>This older activity needs a source before you can save it.</small>
+            )}
           </label>
           <label>
             <span>Note <small>(optional)</small></span>

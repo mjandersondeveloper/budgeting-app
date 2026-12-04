@@ -51,6 +51,7 @@ describe('local budget storage', () => {
 
     const restored = importBudgetBackup(exportBudgetBackup(initial))
     expect(restored.activities).toHaveLength(1)
+    expect(restored.activities[0].source).toBe('unassigned')
     expect(restored.month).toBe('2026-11')
     expect(restored.customCategories).toEqual([customCategory])
     expect(restored.budgetTemplate[customCategory.id]).toBe(10000)
@@ -122,6 +123,25 @@ describe('local budget storage', () => {
     expect(restored.categoryNameOverrides).toEqual({})
   })
 
+  it('round-trips Chase sources and monthly reset checkpoints', () => {
+    const data = createInitialBudgetData('2026-11')
+    data.activities.push({
+      id: 'chase-grocery',
+      description: 'Grocery run',
+      amountCents: 5000,
+      categoryId: 'monthly-misc:kroger-giant-eagle',
+      date: '2026-11-18',
+      source: 'chase',
+    })
+    data.chaseResetActivityIdsByMonth['2026-11'] = ['chase-grocery']
+
+    const restored = importBudgetBackup(exportBudgetBackup(data))
+
+    expect(restored.activities[0].source).toBe('chase')
+    expect(restored.chaseResetActivityIdsByMonth['2026-11'])
+      .toEqual(['chase-grocery'])
+  })
+
   it('rejects malformed or out-of-range backup records', () => {
     expect(() => importBudgetBackup('{')).toThrow(/valid JSON/)
 
@@ -145,6 +165,23 @@ describe('local budget storage', () => {
     })
     expect(() => importBudgetBackup(JSON.stringify(invalidDocumentId)))
       .toThrow(/invalid activity/)
+
+    const invalidSource = createInitialBudgetData('2026-11')
+    invalidSource.activities.push({
+      id: 'bad-source',
+      description: 'Groceries',
+      amountCents: 100,
+      categoryId: 'monthly-misc:kroger-giant-eagle',
+      date: '2026-11-18',
+      source: 'unknown',
+    })
+    expect(() => importBudgetBackup(JSON.stringify(invalidSource)))
+      .toThrow(/invalid activity/)
+
+    const invalidCheckpoint = createInitialBudgetData('2026-11')
+    invalidCheckpoint.chaseResetActivityIdsByMonth['2026-13'] = []
+    expect(() => importBudgetBackup(JSON.stringify(invalidCheckpoint)))
+      .toThrow(/invalid Chase total checkpoint/)
   })
 
   it('reports browser storage write failures instead of hiding them', () => {

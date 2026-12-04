@@ -52,9 +52,20 @@ service cloud.firestore {
         allow read: if isMember(householdId);
         allow create, update: if isMember(householdId)
           && validMonth(month)
-          && request.resource.data.keys().hasOnly(['amounts', 'updatedAt'])
+          && request.resource.data.keys().hasOnly([
+            'amounts',
+            'chaseResetActivityIds',
+            'updatedAt'
+          ])
           && request.resource.data.amounts is map
           && request.resource.data.amounts.size() <= 200
+          && (
+            !request.resource.data.keys().hasAny(['chaseResetActivityIds'])
+            || (
+              request.resource.data.chaseResetActivityIds is list
+              && request.resource.data.chaseResetActivityIds.size() <= 2000
+            )
+          )
           && request.resource.data.updatedAt == request.time;
         allow delete: if false;
       }
@@ -68,6 +79,7 @@ service cloud.firestore {
             'amountCents',
             'categoryId',
             'date',
+            'source',
             'note',
             'updatedAt'
           ])
@@ -78,6 +90,15 @@ service cloud.firestore {
           && request.resource.data.amountCents is int
           && request.resource.data.amountCents > 0
           && request.resource.data.categoryId is string
+          && (
+            !request.resource.data.keys().hasAny(['source'])
+            || request.resource.data.source in [
+              'chase',
+              'huntington',
+              'other',
+              'unassigned'
+            ]
+          )
           && request.resource.data.date is string
           && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
           && request.resource.data.note is string
