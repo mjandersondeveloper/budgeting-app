@@ -1,4 +1,4 @@
-const CHASE_CREDITS_CATEGORY_ID = 'income:credits'
+import { CREDITS_CATEGORY_ID } from '../data/categories'
 
 export function getChaseChargeTotalCents({
   groups,
@@ -15,7 +15,7 @@ export function getChaseChargeTotalCents({
 
     const category = categoriesById.get(activity.categoryId)
     if (category?.type === 'expense') return total + activity.amountCents
-    if (activity.categoryId === CHASE_CREDITS_CATEGORY_ID) {
+    if (activity.categoryId === CREDITS_CATEGORY_ID) {
       return total - activity.amountCents
     }
     return total

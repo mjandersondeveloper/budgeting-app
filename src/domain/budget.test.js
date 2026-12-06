@@ -36,7 +36,7 @@ const groups = [
 ]
 
 describe('summarizeBudget', () => {
-  it('calculates actuals, surplus, equal fun money, and ending balance in cents', () => {
+  it('calculates actuals, cash flow, surplus, and equal fun money in cents', () => {
     const summary = summarizeBudget({
       groups,
       budgets: {
@@ -54,12 +54,11 @@ describe('summarizeBudget', () => {
       ],
     })
 
-    expect(summary.plannedSurplusCents).toBe(40000)
     expect(summary.actualSurplusCents).toBe(44800)
     expect(summary.perPersonFunMoneyCents).toBe(22400)
     expect(summary.actualFunMoneyCents).toBe(1000)
-    expect(summary.endingBalanceCents).toBe(4800)
     expect(summary.actualExpensesCents).toBe(3700)
+    expect(summary.cashFlowRemainingCents).toBe(76300)
     expect(summary.plannedFunMoneyCents).toBe(44800)
     expect(summary.byGroup.find((group) => group.id === 'fun').categories
       .map((category) => category.plannedCents)).toEqual([22400, 22400])
@@ -73,7 +72,6 @@ describe('summarizeBudget', () => {
     })
     expect(summary.perPersonFunMoneyCents).toBe(0)
     expect(summary.plannedFunMoneyCents).toBe(1)
-    expect(summary.plannedSurplusCents).toBe(1)
     expect(summary.byGroup.find((group) => group.id === 'fun').categories
       .map((category) => category.plannedCents)).toEqual([1, 0])
   })
@@ -128,8 +126,10 @@ describe('summarizeBudget', () => {
       },
       activities: [
         { categoryId: 'car:car-insurance', amountCents: 100 },
-        { categoryId: 'home-bills:mortgage', amountCents: -100 },
-        { categoryId: 'income:marcus-after-tax-income', amountCents: 300 },
+        { categoryId: 'home-bills:mortgage', amountCents: 50 },
+        { categoryId: 'memberships:spotify', amountCents: 25 },
+        { categoryId: 'savings:joint-savings', amountCents: 200 },
+        { categoryId: 'income:marcus-after-tax-income', amountCents: 350 },
       ],
     })
     const homeBills = summary.byGroup.find((group) => group.id === 'home-bills')
@@ -156,7 +156,7 @@ describe('summarizeBudget', () => {
     expect(memberships.categories.find((category) => category.id === 'memberships:netflix'))
       .toMatchObject({ isMissingRequiredEntry: false })
     expect(savings.categories.find((category) => category.id === 'savings:joint-savings'))
-      .toMatchObject({ isMissingRequiredEntry: true })
+      .toMatchObject({ isMissingRequiredEntry: false })
     expect(savings.categories.find((category) => category.id === 'savings:joint-stocks'))
       .toMatchObject({ isMissingRequiredEntry: false })
     expect(income.categories.find((category) => category.id === 'income:marcus-after-tax-income'))
@@ -215,8 +215,45 @@ describe('summarizeBudget', () => {
       activities: [{ categoryId: 'income:credits', amountCents: 2450 }],
     })
 
-    expect(credits).toMatchObject({ name: 'Credits', type: 'income' })
+    expect(credits).toMatchObject({
+      name: 'Credits',
+      type: 'income',
+      isActualOnly: true,
+    })
     expect(summary.actualIncomeCents).toBe(2450)
+    expect(summary.actualCreditsCents).toBe(2450)
+    expect(summary.cashFlowRemainingCents).toBe(2450)
+  })
+
+  it('excludes Credits from planned income and applies the cash flow formula', () => {
+    const categoryGroups = buildCategoryGroups()
+    const summary = summarizeBudget({
+      groups: categoryGroups,
+      budgets: {
+        'income:marcus-after-tax-income': 100000,
+        'income:credits': 30000,
+        'savings:joint-savings': 12000,
+        'home-bills:mortgage': 25000,
+        'debt:debt': 5000,
+      },
+      activities: [
+        { categoryId: 'income:credits', amountCents: 4000 },
+        { categoryId: 'home-bills:mortgage', amountCents: 20000 },
+        { categoryId: 'debt:debt', amountCents: 6000 },
+      ],
+    })
+    const incomeGroup = summary.byGroup.find((group) => group.id === 'income')
+    const credits = incomeGroup.categories.find(
+      (category) => category.id === 'income:credits',
+    )
+
+    expect(summary.plannedIncomeCents).toBe(100000)
+    expect(summary.actualCreditsCents).toBe(4000)
+    expect(summary.plannedSavingsCents).toBe(12000)
+    expect(summary.actualExpensesCents).toBe(26000)
+    expect(summary.cashFlowRemainingCents).toBe(66000)
+    expect(incomeGroup.plannedCents).toBe(100000)
+    expect(credits.plannedCents).toBe(0)
   })
 })
 

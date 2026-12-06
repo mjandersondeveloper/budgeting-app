@@ -27,6 +27,7 @@ body,
 .breadcrumbs strong,
 .page-heading h1,
 .panel-heading h2,
+.panel-toolbar h2,
 .budget-group-heading h2,
 .settings-card h2,
 .dialog-heading h2 {
@@ -38,13 +39,11 @@ body,
 .sidebar-footnote,
 .breadcrumbs,
 .page-description,
-.stat-card small,
 .panel-heading p,
 .muted-copy,
 .budget-topline span,
 .budget-group-totals,
 .settings-card > p:not(.eyebrow),
-.settings-list,
 .privacy-caption {
   color: #a0aea4;
 }
@@ -53,17 +52,30 @@ body,
   color: #b0bbb3;
 }
 
+.nav-icon {
+  background: #202b23;
+  color: #a0aea4;
+}
+
 .nav-item:hover,
 .nav-item.active {
   background: #233329;
   color: #a4d5ae;
 }
 
+.nav-item:hover .nav-icon {
+  background: #29372d;
+}
+
+.nav-item.active .nav-icon {
+  background: #2b4532;
+  color: #a4d5ae;
+}
+
 .nav-count,
 .local-card,
-.stat-card,
 .panel,
-.cashflow-strip,
+.cashflow-summary-item,
 .budget-topline > div,
 .form-footer,
 .activity-dialog,
@@ -73,8 +85,63 @@ body,
   color: #dce5de;
 }
 
+.cashflow-summary-item.cashflow-summary-income {
+  border-color: #2a4a34;
+  background: #1b2b21;
+}
+
+.cashflow-summary-item.cashflow-summary-credits {
+  border-color: #2c4a43;
+  background: #1c2a26;
+}
+
+.cashflow-summary-item.cashflow-summary-savings {
+  border-color: #41394d;
+  background: #272330;
+}
+
+.cashflow-summary-item.cashflow-summary-expenses {
+  border-color: #4b372a;
+  background: #2b241f;
+}
+
+.cashflow-summary-income .cashflow-summary-icon {
+  background: #27412e;
+  color: #a2d4ab;
+}
+
+.cashflow-summary-credits .cashflow-summary-icon {
+  background: #24413a;
+  color: #9acfc0;
+}
+
+.cashflow-summary-savings .cashflow-summary-icon {
+  background: #393147;
+  color: #c4b2e2;
+}
+
+.cashflow-summary-expenses .cashflow-summary-icon {
+  background: #433126;
+  color: #e0b48d;
+}
+
+.cashflow-summary-item.cashflow-summary-income strong {
+  color: #a2d4ab;
+}
+
+.cashflow-summary-item.cashflow-summary-credits strong {
+  color: #9acfc0;
+}
+
+.cashflow-summary-item.cashflow-summary-savings strong {
+  color: #c4b2e2;
+}
+
+.cashflow-summary-item.cashflow-summary-expenses strong {
+  color: #e0b48d;
+}
+
 .local-card strong,
-.stat-card strong,
 .group-summary-name,
 .budget-group-totals strong,
 .currency-input,
@@ -82,14 +149,8 @@ body,
   color: #dce5de;
 }
 
-.stat-top,
 .progress-copy {
   color: #a0aea4;
-}
-
-.stat-icon {
-  background: #29372d;
-  color: #a4d5ae;
 }
 
 .local-card p,
@@ -227,43 +288,6 @@ body,
   color: #a0aea4;
 }
 
-.stat-mint {
-  border-color: #2a4a34;
-  background: #1b2b21;
-}
-
-.stat-mint .stat-icon {
-  background: #27412e;
-  color: #a2d4ab;
-}
-
-.stat-peach {
-  border-color: #4b372a;
-  background: #2b241f;
-}
-
-.stat-peach .stat-icon {
-  background: #433126;
-  color: #e0b48d;
-}
-
-.stat-lavender {
-  border-color: #41394d;
-  background: #272330;
-}
-
-.stat-lavender .stat-icon {
-  background: #393147;
-  color: #c4b2e2;
-}
-
-.stat-over-budget {
-  border-color: #713e3e;
-  background: #342020;
-}
-
-.stat-over-budget strong,
-.stat-over-budget small,
 .over-budget-amount,
 .budget-group-totals .over-budget-amount strong,
 .over-budget .group-summary-amount,
@@ -347,6 +371,17 @@ body,
   color: #9bd0a7;
 }
 
+.avatar-credits {
+  background: #24413a;
+  color: #9acfc0;
+}
+
+.avatar-expense,
+.avatar-debt {
+  background: #433126;
+  color: #e0b48d;
+}
+
 .avatar-savings {
   background: #30293c;
   color: #c4b2e2;
@@ -396,32 +431,39 @@ body,
   color: #9eaca2;
 }
 
-.cashflow-strip span {
+.fun-money-checkin-heading h2 {
+  color: #e4ece6;
+}
+
+.cashflow-summary-heading h2 {
+  color: #e4ece6;
+}
+
+.cashflow-summary-heading > p,
+.cashflow-summary-item-heading > span:first-child,
+.cashflow-summary-detail {
   color: #9eaca2;
 }
 
-.cashflow-strip strong {
+.cashflow-summary-item strong {
   color: #dce5de;
 }
 
-.cashflow-strip-heading {
-  color: #e4ece6;
+.cashflow-summary-total {
+  border-color: #31523a;
+  background: #1b2b20;
 }
 
-.cashflow-ending {
-  border-left-color: #34443a;
+.cashflow-summary-total > span {
+  color: #dce5de;
 }
 
-.cashflow-ending strong.cashflow-positive {
-  color: #a4d5ae;
+.cashflow-summary-total strong.is-positive {
+  color: #9bd0a7;
 }
 
-.cashflow-ending strong.cashflow-negative {
+.cashflow-summary-total strong.is-negative {
   color: #ffaaa1;
-}
-
-.fun-money-checkin-heading h2 {
-  color: #e4ece6;
 }
 
 .fun-money-checkin-heading > p,
@@ -467,12 +509,6 @@ body,
   color: #9eaca2;
 }
 
-.highlight-budget {
-  border-color: #31523a !important;
-  background: #1b2b20 !important;
-}
-
-.highlight-budget strong,
 .derived-amount {
   color: #9bd0a7;
 }
@@ -650,7 +686,17 @@ body,
   color: #a0aea4;
 }
 
+.mobile-nav .nav-icon {
+  background: transparent;
+  color: #a0aea4;
+}
+
 .mobile-nav button.active {
+  color: #9bd0a7;
+}
+
+.mobile-nav button.active .nav-icon {
+  background: #23392a;
   color: #9bd0a7;
 }
 

@@ -1,3 +1,5 @@
+export const CREDITS_CATEGORY_ID = 'income:credits'
+
 const makeCategory = (
   groupId,
   name,
@@ -155,7 +157,10 @@ export const categoryGroups = [
       makeRequiredCategory('income', 'Marcus After-Tax Income', 'income'),
       makeRequiredCategory('income', 'Alexa After-Tax Income', 'income'),
       makeCategory('income', 'Extra Income', 'income'),
-      makeCategory('income', 'Credits', 'income'),
+      {
+        ...makeCategory('income', 'Credits', 'income', [], CREDITS_CATEGORY_ID),
+        isActualOnly: true,
+      },
     ],
   },
   {
