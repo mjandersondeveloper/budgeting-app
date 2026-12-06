@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { buildCategoryGroups } from './data/categories'
+import { activitySources, getActivitySourceLabel } from './data/activitySources'
 import {
   formatMoney,
   getCurrentMonthKey,
@@ -8,8 +9,7 @@ import {
   parseMoneyToCents,
   summarizeBudget,
 } from './domain/budget'
-import { importBudgetCsv } from './services/csvImport'
-import { serializeCsv } from './services/csvExport'
+import { getChaseChargeTotalCents } from './domain/chaseCharges'
 import {
   createInitialBudgetData,
   exportBudgetBackup,
@@ -22,13 +22,82 @@ import './App.css'
 import './dark-theme.css'
 
 const navigation = [
-  { id: 'overview', label: 'Overview', icon: '◫' },
-  { id: 'activity', label: 'Activity', icon: '↗' },
-  { id: 'budgets', label: 'Budgets', icon: '$' },
-  { id: 'settings', label: 'Settings', icon: '⚙' },
+  { id: 'overview', label: 'Overview' },
+  { id: 'activity', label: 'Activity' },
+  { id: 'budgets', label: 'Budgets' },
+  { id: 'settings', label: 'Settings' },
 ]
 const EMPTY_BUDGETS = Object.freeze({})
 const EMPTY_ACTIVITIES = Object.freeze([])
+
+function NavigationIcon({ id }) {
+  const icons = {
+    overview: (
+      <>
+        <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+        <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+        <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+        <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+      </>
+    ),
+    activity: <path d="M3 12h4l2.5-6 4.5 12 2.5-6H21" />,
+    budgets: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="M3 9h18M16 14h2" />
+      </>
+    ),
+    settings: (
+      <>
+        <path d="M4 6h16M4 12h16M4 18h16" />
+        <circle cx="8" cy="6" r="2" fill="currentColor" />
+        <circle cx="15" cy="12" r="2" fill="currentColor" />
+        <circle cx="10" cy="18" r="2" fill="currentColor" />
+      </>
+    ),
+  }
+
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {icons[id]}
+    </svg>
+  )
+}
+
+function CashFlowIcon({ id }) {
+  const icons = {
+    income: <path d="M6 6 18 18m0 0h-6m6 0v-6" />,
+    credits: (
+      <>
+        <path d="m9 15-5-5 5-5" />
+        <path d="M4 10h8a7 7 0 0 1 7 7v1" />
+      </>
+    ),
+    savings: <path d="m12 3.5 8.5 8.5-8.5 8.5L3.5 12z" />,
+    expenses: <path d="M6 18 18 6m0 0h-6m6 0v6" />,
+  }
+
+  return (
+    <svg
+      data-icon={id}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {icons[id]}
+    </svg>
+  )
+}
 
 function createId() {
   return globalThis.crypto?.randomUUID?.() ??
@@ -43,6 +112,14 @@ function downloadFile(filename, contents, type) {
   link.download = filename
   link.click()
   URL.revokeObjectURL(url)
+}
+
+function omitActualOnlyBudgetEntries(budgetValues, categoryById) {
+  return Object.fromEntries(
+    Object.entries(budgetValues).filter(
+      ([categoryId]) => !categoryById[categoryId]?.isActualOnly,
+    ),
+  )
 }
 
 export function App({
@@ -124,6 +201,16 @@ export function App({
     () => summarizeBudget({ groups, budgets, activities: monthActivities }),
     [groups, budgets, monthActivities],
   )
+  const chaseTotalCents = useMemo(
+    () => getChaseChargeTotalCents({
+      groups,
+      activities: monthActivities,
+      excludedActivityIds: data?.chaseResetActivityIdsByMonth?.[month] ?? [],
+    }),
+    [groups, monthActivities, data?.chaseResetActivityIdsByMonth, month],
+  )
+  const hasChaseResetCheckpoint =
+    (data?.chaseResetActivityIdsByMonth?.[month]?.length ?? 0) > 0
 
   function persist(nextData) {
     if (shared) {
@@ -198,6 +285,10 @@ export function App({
       setError('Choose a category and date.')
       return false
     }
+    if (!activitySources.some((source) => source.id === formValues.source)) {
+      setError('Choose a source for this activity.')
+      return false
+    }
 
     const activity = {
       id: editingActivity?.id ?? createId(),
@@ -205,6 +296,7 @@ export function App({
       amountCents,
       categoryId: category.id,
       date: formValues.date,
+      source: formValues.source,
       note: formValues.note.trim(),
     }
     const nextActivities = editingActivity
@@ -216,6 +308,99 @@ export function App({
     setShowActivityForm(false)
     setNotice(editingActivity ? 'Activity updated.' : 'Activity added.')
     return true
+  }
+
+  async function saveChaseResetCheckpoint(activityIds, successMessage, errorAction) {
+    const previousData = dataRef.current
+    const selectedMonth = previousData?.month ?? month
+    const chaseResetActivityIdsByMonth = {
+      ...(previousData.chaseResetActivityIdsByMonth ?? {}),
+    }
+    if (activityIds.length) {
+      chaseResetActivityIdsByMonth[selectedMonth] = activityIds
+    } else {
+      delete chaseResetActivityIdsByMonth[selectedMonth]
+    }
+    const nextData = {
+      ...previousData,
+      chaseResetActivityIdsByMonth,
+    }
+
+    setError('')
+    setNotice('')
+    dataRef.current = nextData
+    setData(nextData)
+
+    if (!shared) {
+      try {
+        saveBudgetData(nextData)
+        setNotice(successMessage(selectedMonth))
+      } catch (saveError) {
+        dataRef.current = previousData
+        setData(previousData)
+        setError(saveError.message)
+      }
+      return
+    }
+
+    pendingSavesRef.current += 1
+    setIsSaving(true)
+    const saveOperation = saveQueueRef.current.then(() =>
+      saveHouseholdBudgetData(householdId, previousData, nextData),
+    )
+    saveQueueRef.current = saveOperation.catch(() => undefined)
+    try {
+      await saveOperation
+      setNotice(successMessage(selectedMonth))
+    } catch (saveError) {
+      setNotice('')
+      try {
+        const refreshed = await loadHouseholdBudgetData(householdId)
+        const latestData = { ...refreshed, month: selectedMonth }
+        dataRef.current = latestData
+        setData(latestData)
+        setError(`Chase charges could not be ${errorAction}: ${saveError.message}`)
+      } catch (refreshError) {
+        setError(
+          `Chase charges could not be ${errorAction}: ${saveError.message}. Latest shared data could not be reloaded: ${refreshError.message}`,
+        )
+      }
+    } finally {
+      pendingSavesRef.current -= 1
+      if (pendingSavesRef.current === 0) setIsSaving(false)
+    }
+  }
+
+  async function resetChaseTotal() {
+    if (!window.confirm(
+      `Reset the Chase running total for ${getMonthLabel(month)}? Existing activities will stay in your budget history and will no longer count toward the Chase total. Newly added Chase charges will count.`,
+    )) {
+      return
+    }
+
+    const selectedMonth = dataRef.current?.month ?? month
+    const activityIds = (dataRef.current?.activities ?? [])
+      .filter((activity) => activity.date?.slice(0, 7) === selectedMonth)
+      .map((activity) => activity.id)
+    await saveChaseResetCheckpoint(
+      activityIds,
+      (savedMonth) => `Chase running total reset for ${getMonthLabel(savedMonth)}.`,
+      'reset',
+    )
+  }
+
+  async function includePriorChaseCharges() {
+    if (!window.confirm(
+      `Include all previously recorded Chase charges for ${getMonthLabel(month)} again? This removes the current reset point but keeps all activity history.`,
+    )) {
+      return
+    }
+
+    await saveChaseResetCheckpoint(
+      [],
+      (savedMonth) => `Previously recorded Chase charges are included for ${getMonthLabel(savedMonth)}.`,
+      'restored',
+    )
   }
 
   function deleteActivity(activity) {
@@ -236,7 +421,7 @@ export function App({
     const formData = new FormData(event.currentTarget)
 
     for (const category of categories) {
-      if (category.type === 'allocation') continue
+      if (category.type === 'allocation' || category.isActualOnly) continue
       const cents = parseMoneyToCents(formData.get(category.id))
       if (cents === null || cents < 0) {
         setError(`Enter a valid non-negative budget for ${category.name}.`)
@@ -258,8 +443,10 @@ export function App({
 
   function copyPreviousMonthBudget() {
     const previousMonth = getPreviousMonthKey(month)
-    const previousMonthBudgets =
-      data.budgetsByMonth[previousMonth] ?? data.budgetTemplate ?? EMPTY_BUDGETS
+    const previousMonthBudgets = omitActualOnlyBudgetEntries(
+      data.budgetsByMonth[previousMonth] ?? data.budgetTemplate ?? EMPTY_BUDGETS,
+      categoryById,
+    )
     if (!Object.keys(previousMonthBudgets).length) {
       setError(`There is no saved budget plan for ${getMonthLabel(previousMonth)} to copy.`)
       return
@@ -358,36 +545,6 @@ export function App({
     return true
   }
 
-  async function importBudgetFile(event) {
-    const file = event.target.files?.[0]
-    if (!file) return
-
-    try {
-      const imported = importBudgetCsv(await file.text(), groups)
-      const nextMonthBudgets = {
-        ...budgets,
-        ...imported.budgetByCategoryId,
-      }
-      if (persist({
-        ...data,
-        budgetTemplate: nextMonthBudgets,
-        budgetsByMonth: {
-          ...data.budgetsByMonth,
-          [month]: nextMonthBudgets,
-        },
-      })) {
-        const unmatched = imported.unmatchedRows.length
-        setNotice(
-          `Imported ${Object.keys(imported.budgetByCategoryId).length} category budgets for ${getMonthLabel(month)}${unmatched ? `; ${unmatched} unrecognized row${unmatched === 1 ? '' : 's'} were skipped.` : '.'}`,
-        )
-      }
-    } catch (importError) {
-      setError(importError.message)
-    } finally {
-      event.target.value = ''
-    }
-  }
-
   async function restoreBackupFile(event) {
     const file = event.target.files?.[0]
     if (!file) return
@@ -408,50 +565,6 @@ export function App({
     } finally {
       event.target.value = ''
     }
-  }
-
-  function exportActivityCsv() {
-    const rows = [
-      ['Date', 'Description', 'Category Group', 'Category', 'Type', 'Amount', 'Note'],
-      ...activities.map((activity) => {
-        const category = categoryById[activity.categoryId]
-        const group = groups.find((item) => item.id === category?.groupId)
-        return [
-          activity.date,
-          activity.description,
-          group?.name ?? '',
-          category?.name ?? '',
-          category?.type ?? '',
-          (activity.amountCents / 100).toFixed(2),
-          activity.note,
-        ]
-      }),
-    ]
-    downloadFile(
-      'budget-activity.csv',
-      serializeCsv(rows),
-      'text/csv;charset=utf-8',
-    )
-  }
-
-  function exportBudgetCsv() {
-    const rows = [['Month', 'Category Group', 'Category', 'Type', 'Planned Amount']]
-    for (const group of groups) {
-      for (const category of group.categories) {
-        rows.push([
-          month,
-          group.name,
-          category.name,
-          category.type,
-          ((budgets[category.id] ?? 0) / 100).toFixed(2),
-        ])
-      }
-    }
-    downloadFile(
-      `budget-${month}.csv`,
-      serializeCsv(rows),
-      'text/csv;charset=utf-8',
-    )
   }
 
   function clearSelectedMonthActivity() {
@@ -509,8 +622,10 @@ export function App({
               }}
               aria-current={activePage === item.id ? 'page' : undefined}
             >
-              <span className="nav-icon" aria-hidden="true">{item.icon}</span>
-              {item.label}
+              <span className="nav-icon" aria-hidden="true">
+                <NavigationIcon id={item.id} />
+              </span>
+              <span className="nav-label">{item.label}</span>
               {item.id === 'activity' && monthActivities.length > 0 && (
                 <span className="nav-count">{monthActivities.length}</span>
               )}
@@ -574,7 +689,7 @@ export function App({
             </span>
           </div>
 
-          {(error || notice) && !categoryFormGroupId && (
+          {(error || notice) && !categoryFormGroupId && !showActivityForm && (
             <div className={`message ${error ? 'message-error' : 'message-success'}`} role={error ? 'alert' : 'status'}>
               <span>{error || notice}</span>
               <button
@@ -611,6 +726,11 @@ export function App({
               activities={sortedActivities}
               groups={groups}
               categoryById={categoryById}
+              chaseTotalCents={chaseTotalCents}
+              hasChaseResetCheckpoint={hasChaseResetCheckpoint}
+              isSaving={isSaving}
+              onResetChaseTotal={resetChaseTotal}
+              onIncludePriorChaseCharges={includePriorChaseCharges}
               onEdit={(activity) => {
                 setEditingActivity(activity)
                 setShowActivityForm(true)
@@ -632,7 +752,6 @@ export function App({
               summary={summary}
               budgetFormRevision={budgetFormRevision}
               onSave={saveBudgets}
-              onExport={exportBudgetCsv}
               onCopyPrevious={copyPreviousMonthBudget}
               onAddCategory={(groupId) => openCategoryForm(groupId)}
               onEditCategory={(category) => openCategoryForm(category.groupId, category)}
@@ -654,10 +773,7 @@ export function App({
               onCreateInvite={onCreateInvite}
               onClearInvite={onClearInvite}
               onSignOut={onSignOut}
-              onImport={importBudgetFile}
               onRestoreBackup={restoreBackupFile}
-              onExportActivities={exportActivityCsv}
-              onExportBudgets={exportBudgetCsv}
               onExportBackup={() =>
                 downloadFile(
                   'household-budget-backup.json',
@@ -675,6 +791,7 @@ export function App({
         <ActivityForm
           activity={editingActivity}
           groups={groups}
+          error={error}
           onClose={() => {
             setShowActivityForm(false)
             setEditingActivity(null)
@@ -706,8 +823,10 @@ export function App({
             onClick={() => setActivePage(item.id)}
             aria-current={activePage === item.id ? 'page' : undefined}
           >
-            <span aria-hidden="true">{item.icon}</span>
-            {item.label}
+            <span className="nav-icon" aria-hidden="true">
+              <NavigationIcon id={item.id} />
+            </span>
+            <span className="nav-label">{item.label}</span>
           </button>
         ))}
       </nav>
@@ -725,19 +844,6 @@ function PageHeading({ eyebrow, title, description, action }) {
       </div>
       {action}
     </div>
-  )
-}
-
-function StatCard({ label, value, note, tone = 'default', icon, overBudget = false }) {
-  return (
-    <article className={`stat-card stat-${tone}${overBudget ? ' stat-over-budget' : ''}`}>
-      <div className="stat-top">
-        <span>{label}</span>
-        <span className="stat-icon" aria-hidden="true">{icon}</span>
-      </div>
-      <strong>{value}</strong>
-      <small>{note}</small>
-    </article>
   )
 }
 
@@ -787,6 +893,7 @@ function OverviewPage({
     ? Math.min(100, Math.round(summary.actualExpensesCents / summary.plannedExpensesCents * 100))
     : 0
   const funMoneyGroup = summary.byGroup.find((group) => group.id === 'fun-money')
+  const actualBudgetedIncomeCents = summary.actualIncomeCents - summary.actualCreditsCents
 
   return (
     <>
@@ -813,37 +920,71 @@ function OverviewPage({
         </div>
       )}
 
-      <section className="stat-grid" aria-label="Monthly budget summary">
-        <StatCard
-          label="Monthly income"
-          value={formatMoney(summary.actualIncomeCents)}
-          note={`of ${formatMoney(summary.plannedIncomeCents)} planned`}
-          tone="mint"
-          icon="↘"
-        />
-        <StatCard
-          label="Spent + debt"
-          value={formatMoney(summary.actualExpensesCents)}
-          note={`of ${formatMoney(summary.plannedExpensesCents)} planned${summary.actualExpensesCents > summary.plannedExpensesCents ? ' · Over plan' : ''}`}
-          tone="peach"
-          overBudget={summary.actualExpensesCents > summary.plannedExpensesCents}
-          icon="↗"
-        />
-        <StatCard
-          label="Savings"
-          value={formatMoney(summary.actualSavingsCents)}
-          note={`of ${formatMoney(summary.plannedSavingsCents)} planned${summary.actualSavingsCents > summary.plannedSavingsCents ? ' · Over plan' : ''}`}
-          tone="lavender"
-          overBudget={summary.actualSavingsCents > summary.plannedSavingsCents}
-          icon="◇"
-        />
-        <StatCard
-          label="After expenses & savings"
-          value={formatMoney(summary.actualSurplusCents)}
-          note="See each person's status below"
-          tone={summary.actualSurplusCents < 0 ? 'peach' : 'mint'}
-          icon="＝"
-        />
+      <section
+        className="panel cashflow-summary"
+        aria-labelledby="cashflow-summary-heading"
+      >
+        <div className="cashflow-summary-heading">
+          <div>
+            <p className="eyebrow">CASH FLOW</p>
+            <h2 id="cashflow-summary-heading">Monthly cash flow</h2>
+          </div>
+          <p>Planned income and savings, adjusted for credits and recorded expenses.</p>
+        </div>
+        <div className="cashflow-summary-grid">
+          <div className="cashflow-summary-item cashflow-summary-income">
+            <div className="cashflow-summary-item-heading">
+              <span>Budgeted Monthly Income</span>
+              <span className="cashflow-summary-icon" aria-hidden="true">
+                <CashFlowIcon id="income" />
+              </span>
+            </div>
+            <strong>{formatMoney(summary.plannedIncomeCents)}</strong>
+            <small className="cashflow-summary-detail">
+              Actual {formatMoney(actualBudgetedIncomeCents)} received
+            </small>
+          </div>
+          <div className="cashflow-summary-item cashflow-summary-credits">
+            <div className="cashflow-summary-item-heading">
+              <span>Credits</span>
+              <span className="cashflow-summary-icon" aria-hidden="true">
+                <CashFlowIcon id="credits" />
+              </span>
+            </div>
+            <strong>{formatMoney(summary.actualCreditsCents)}</strong>
+            <small className="cashflow-summary-detail">Actual only</small>
+          </div>
+          <div className="cashflow-summary-item cashflow-summary-savings">
+            <div className="cashflow-summary-item-heading">
+              <span>Budgeted Savings</span>
+              <span className="cashflow-summary-icon" aria-hidden="true">
+                <CashFlowIcon id="savings" />
+              </span>
+            </div>
+            <strong>{formatMoney(summary.plannedSavingsCents)}</strong>
+            <small className="cashflow-summary-detail">
+              Actual {formatMoney(summary.actualSavingsCents)} saved
+            </small>
+          </div>
+          <div className="cashflow-summary-item cashflow-summary-expenses">
+            <div className="cashflow-summary-item-heading">
+              <span>Actual Expenses + Debt</span>
+              <span className="cashflow-summary-icon" aria-hidden="true">
+                <CashFlowIcon id="expenses" />
+              </span>
+            </div>
+            <strong>{formatMoney(summary.actualExpensesCents)}</strong>
+            <small className="cashflow-summary-detail">
+              of {formatMoney(summary.plannedExpensesCents)} planned
+            </small>
+          </div>
+        </div>
+        <div className="cashflow-summary-total">
+          <span>Cash flow remaining</span>
+          <strong className={summary.cashFlowRemainingCents < 0 ? 'is-negative' : 'is-positive'}>
+            {formatMoney(summary.cashFlowRemainingCents)}
+          </strong>
+        </div>
       </section>
 
       <section className="overview-lower">
@@ -900,9 +1041,14 @@ function OverviewPage({
                       >
                         <span>{category.name}</span>
                         <span className={category.isOverBudget ? 'over-budget-amount' : ''}>
-                          {formatMoney(category.actualCents)} <small>/ {formatMoney(category.plannedCents)}</small>
+                          {formatMoney(category.actualCents)}{' '}
+                          <small>
+                            {category.isActualOnly
+                              ? 'actual only'
+                              : `/ ${formatMoney(category.plannedCents)}`}
+                          </small>
                           {category.isMissingRequiredEntry && (
-                            <small className="required-entry-status">Not recorded</small>
+                            <small className="required-entry-status">Not fully funded</small>
                           )}
                         </span>
                       </div>
@@ -985,27 +1131,6 @@ function OverviewPage({
         </div>
       </section>
 
-      <section className="cashflow-strip" aria-labelledby="cashflow-strip-heading">
-        <h2 className="cashflow-strip-heading" id="cashflow-strip-heading">
-          Monthly cash flow
-        </h2>
-        <div><span>Actual income</span><strong>{formatMoney(summary.actualIncomeCents)}</strong></div>
-        <div><span>Actual expenses + debt</span><strong>{formatMoney(summary.actualExpensesCents)}</strong></div>
-        <div><span>Actual savings</span><strong>{formatMoney(summary.actualSavingsCents)}</strong></div>
-        <div><span>Fun money available, each</span><strong>{formatMoney(summary.perPersonFunMoneyCents)}</strong></div>
-        <div className="cashflow-ending">
-          <span>Surplus vs. Plan</span>
-          <strong className={
-            summary.endingBalanceCents > 0
-              ? 'cashflow-positive'
-              : summary.endingBalanceCents < 0
-                ? 'cashflow-negative'
-                : undefined
-          }>
-            {formatMoney(summary.endingBalanceCents)}
-          </strong>
-        </div>
-      </section>
     </>
   )
 }
@@ -1035,14 +1160,26 @@ function ActivityList({
         const category = categoryById[activity.categoryId]
         const group = groups.find((item) => item.id === category?.groupId)
         const sign = category?.type === 'income' ? '+' : '−'
+        const iconId = category?.isActualOnly
+          ? 'credits'
+          : category?.type === 'income'
+            ? 'income'
+            : category?.type === 'savings'
+              ? 'savings'
+              : 'expenses'
+        const avatarType = iconId === 'credits' ? 'credits' : category?.type ?? 'expense'
         return (
           <article className="activity-row" key={activity.id}>
-            <div className={`activity-avatar avatar-${category?.type ?? 'expense'}`} aria-hidden="true">
-              {category?.type === 'income' ? '↙' : category?.type === 'savings' ? '◇' : '↗'}
+            <div className={`activity-avatar avatar-${avatarType}`} aria-hidden="true">
+              <CashFlowIcon id={iconId} />
             </div>
             <div className="activity-main">
               <strong>{activity.description}</strong>
-              <span>{category?.name ?? 'Unknown category'}{group ? ` · ${group.name}` : ''}</span>
+              <span>
+                {category?.name ?? 'Unknown category'}
+                {group ? ` · ${group.name}` : ''}
+                {` · ${getActivitySourceLabel(activity.source)}`}
+              </span>
             </div>
             <time className="activity-date" dateTime={activity.date}>{formatActivityDate(activity.date)}</time>
             <strong className={`activity-amount ${category?.type === 'income' ? 'amount-income' : ''}`}>
@@ -1074,6 +1211,11 @@ function ActivityPage({
   activities,
   groups,
   categoryById,
+  chaseTotalCents,
+  hasChaseResetCheckpoint,
+  isSaving,
+  onResetChaseTotal,
+  onIncludePriorChaseCharges,
   onEdit,
   onDelete,
   onAdd,
@@ -1097,6 +1239,13 @@ function ActivityPage({
             <span>Add activity</span>
           </button>
         }
+      />
+      <ChaseTotalPanel
+        chaseTotalCents={chaseTotalCents}
+        hasResetCheckpoint={hasChaseResetCheckpoint}
+        isSaving={isSaving}
+        onReset={onResetChaseTotal}
+        onIncludePriorCharges={onIncludePriorChaseCharges}
       />
       <section className="panel activity-panel">
         <div className="panel-toolbar">
@@ -1129,6 +1278,48 @@ function ActivityPage({
   )
 }
 
+function ChaseTotalPanel({
+  chaseTotalCents,
+  hasResetCheckpoint,
+  isSaving,
+  onReset,
+  onIncludePriorCharges,
+}) {
+  return (
+    <section className="panel chase-total-panel" aria-label="Chase credit card running total">
+      <div className="chase-total-copy">
+        <p className="eyebrow">CHASE CREDIT CARD</p>
+        <h2>Running charge total</h2>
+        <p>
+          Chase expenses minus Chase credits since the last reset. Card payments,
+          Huntington, and Other activities are excluded.
+        </p>
+      </div>
+      <strong className="chase-total-amount">{formatMoney(chaseTotalCents)}</strong>
+      <div className="chase-total-actions">
+        <button
+          className="button button-secondary"
+          type="button"
+          disabled={isSaving}
+          onClick={onReset}
+        >
+          {isSaving ? 'Saving…' : 'Reset Chase total'}
+        </button>
+        {hasResetCheckpoint && (
+          <button
+            className="button button-secondary"
+            type="button"
+            disabled={isSaving}
+            onClick={onIncludePriorCharges}
+          >
+            Include prior charges
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function BudgetsPage({
   month,
   shared,
@@ -1136,7 +1327,6 @@ function BudgetsPage({
   summary,
   budgetFormRevision,
   onSave,
-  onExport,
   onCopyPrevious,
   onAddCategory,
   onEditCategory,
@@ -1148,7 +1338,7 @@ function BudgetsPage({
         title="Monthly plan"
         description="Set a plan for each category. Copy the previous month to start from that plan; activity is not copied."
         action={
-          <div className="page-heading-actions">
+          <div className="page-heading-actions budget-heading-actions">
             <button
               className="button button-secondary"
               onClick={onCopyPrevious}
@@ -1156,15 +1346,37 @@ function BudgetsPage({
             >
               Copy previous month
             </button>
-            <button className="button button-secondary" onClick={onExport}>Export budget CSV</button>
           </div>
         }
       />
       <div className="budget-topline">
-        <div><span>Income planned</span><strong>{formatMoney(summary.plannedIncomeCents)}</strong></div>
-        <div><span>Expenses + debt</span><strong>{formatMoney(summary.plannedExpensesCents)}</strong></div>
-        <div><span>Savings planned</span><strong>{formatMoney(summary.plannedSavingsCents)}</strong></div>
-        <div className="highlight-budget"><span>Fun money available each</span><strong>{formatMoney(summary.perPersonFunMoneyCents)}</strong></div>
+        <div className="cashflow-summary-item cashflow-summary-income">
+          <div className="cashflow-summary-item-heading">
+            <span>Income planned</span>
+            <span className="cashflow-summary-icon" aria-hidden="true">
+              <CashFlowIcon id="income" />
+            </span>
+          </div>
+          <strong>{formatMoney(summary.plannedIncomeCents)}</strong>
+        </div>
+        <div className="cashflow-summary-item cashflow-summary-expenses">
+          <div className="cashflow-summary-item-heading">
+            <span>Expenses + debt</span>
+            <span className="cashflow-summary-icon" aria-hidden="true">
+              <CashFlowIcon id="expenses" />
+            </span>
+          </div>
+          <strong>{formatMoney(summary.plannedExpensesCents)}</strong>
+        </div>
+        <div className="cashflow-summary-item cashflow-summary-savings">
+          <div className="cashflow-summary-item-heading">
+            <span>Savings planned</span>
+            <span className="cashflow-summary-icon" aria-hidden="true">
+              <CashFlowIcon id="savings" />
+            </span>
+          </div>
+          <strong>{formatMoney(summary.plannedSavingsCents)}</strong>
+        </div>
       </div>
       <form className="budget-groups" key={`${month}-${budgetFormRevision}`} onSubmit={onSave}>
         {groups.map((group) => (
@@ -1222,11 +1434,13 @@ function BudgetsPage({
                       {category.isOverBudget && (
                         <span className="over-budget-inline"> · Over plan</span>
                       )}
-                      {category.isMissingRequiredEntry ? ' · Not recorded' : ''}
+                      {category.isMissingRequiredEntry ? ' · Not fully funded' : ''}
                     </small>
                   </div>
                   {category.type === 'allocation' ? (
                     <span className="derived-amount">{formatMoney(category.plannedCents)} <small>calculated</small></span>
+                  ) : category.isActualOnly ? (
+                    <span className="derived-amount actual-only-budget">Actual only</span>
                   ) : (
                     <span className="currency-input">
                       <span>$</span>
@@ -1279,10 +1493,7 @@ function SettingsPage({
   onCreateInvite,
   onClearInvite,
   onSignOut,
-  onImport,
   onRestoreBackup,
-  onExportActivities,
-  onExportBudgets,
   onExportBackup,
   onClearMonthActivity,
 }) {
@@ -1292,8 +1503,8 @@ function SettingsPage({
         eyebrow="PREFERENCES"
         title="Settings"
         description={shared
-          ? 'Manage household access, import budget plans, and keep a safe copy of your shared data.'
-          : 'Import your current category budgets and keep a safe copy of this browser’s data.'}
+          ? 'Manage household access and keep a safe copy of your shared data.'
+          : 'Keep a safe copy of this browser’s budget data.'}
       />
       <div className="settings-grid">
         {shared && (
@@ -1328,36 +1539,14 @@ function SettingsPage({
         )}
 
         <section className="panel settings-card">
-          <p className="eyebrow">BUDGET SETUP</p>
-          <h2>Import from your sheet</h2>
-          <p>Export the active monthly worksheet as a CSV. We’ll read category names and planned amounts from the first two columns in this browser.</p>
-          <ul className="settings-list">
-            <li>Choose the CSV exported from the current worksheet.</li>
-            <li>Confirm that the month selector is set to the budget month you want to update ({getMonthLabel(month)}).</li>
-              <li>Matching category budgets are imported. New months use this plan as a starting point; activity history is not imported.</li>
-          </ul>
-          <label className="button button-primary file-button">
-            Import budget CSV
-            <input type="file" accept=".csv,text/csv" onChange={onImport} />
-          </label>
-          <p className="privacy-caption">
-            {shared
-              ? 'The CSV is processed in this browser; the imported budget changes sync to the household.'
-              : 'Your file is processed in this browser and is not uploaded.'}
-          </p>
-        </section>
-
-        <section className="panel settings-card">
-          <p className="eyebrow">BACKUP & EXPORT</p>
-          <h2>Take your data with you</h2>
+          <p className="eyebrow">BACKUP & RESTORE</p>
+          <h2>Full backup</h2>
           <p>{shared
-            ? 'The shared budget is stored in your Firebase project. Export a backup before replacing data or changing projects.'
-            : 'Phase 1 stores data in browser storage, which is not encrypted. Export a backup before clearing site data or switching browsers, and keep your device profile private.'}</p>
+            ? 'Download a full JSON backup of the shared budget and activity before replacing data or changing projects.'
+            : 'Download a full JSON backup before clearing site data or switching browsers. Browser storage is not encrypted, so keep your device profile private.'}</p>
           <div className="settings-actions">
             <button className="button button-secondary" onClick={onExportBackup}>Download full backup</button>
-            <button className="button button-secondary" onClick={onExportActivities}>Export activity CSV</button>
-            <button className="button button-secondary" onClick={onExportBudgets}>Export budget CSV</button>
-            <label className="button button-secondary file-button backup-import">
+            <label className="button button-secondary file-button">
               Restore full backup
               <input type="file" accept=".json,application/json" onChange={onRestoreBackup} />
             </label>
@@ -1469,7 +1658,7 @@ function CategoryForm({ category, group, error, onClose, onSubmit }) {
   )
 }
 
-function ActivityForm({ activity, groups, onClose, onSubmit }) {
+function ActivityForm({ activity, groups, error, onClose, onSubmit }) {
   const [description, setDescription] = useState(activity?.description ?? '')
   const [amount, setAmount] = useState(
     activity ? (activity.amountCents / 100).toFixed(2) : '',
@@ -1478,11 +1667,14 @@ function ActivityForm({ activity, groups, onClose, onSubmit }) {
     activity?.categoryId ?? groups.flatMap((group) => group.categories)[0].id,
   )
   const [date, setDate] = useState(activity?.date ?? getTodayDate())
+  const [source, setSource] = useState(
+    activity?.source && activity.source !== 'unassigned' ? activity.source : '',
+  )
   const [note, setNote] = useState(activity?.note ?? '')
 
   function submit(event) {
     event.preventDefault()
-    const saved = onSubmit({ description, amount, categoryId, date, note })
+    const saved = onSubmit({ description, amount, categoryId, date, source, note })
     if (saved) {
       setDescription('')
       setAmount('')
@@ -1531,6 +1723,7 @@ function ActivityForm({ activity, groups, onClose, onSubmit }) {
           <button className="dialog-close" onClick={onClose} aria-label="Close form">×</button>
         </div>
         <form className="activity-form" onSubmit={submit}>
+          {error && <p className="activity-form-error" role="alert">{error}</p>}
           <label>
             <span>Description</span>
             <input
@@ -1580,6 +1773,21 @@ function ActivityForm({ activity, groups, onClose, onSubmit }) {
                 </optgroup>
               ))}
             </select>
+          </label>
+          <label>
+            <span>Source</span>
+            <select
+              value={source}
+              onChange={(event) => setSource(event.target.value)}
+            >
+              <option value="">Choose a source</option>
+              {activitySources.map((item) => (
+                <option value={item.id} key={item.id}>{item.name}</option>
+              ))}
+            </select>
+            {activity?.source === 'unassigned' && (
+              <small>This older activity needs a source before you can save it.</small>
+            )}
           </label>
           <label>
             <span>Note <small>(optional)</small></span>

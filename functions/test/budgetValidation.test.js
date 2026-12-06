@@ -28,6 +28,37 @@ test('accepts a valid budget backup', () => {
   assert.doesNotThrow(() => validateBudgetData(makeBudgetData()))
 })
 
+test('accepts source-aware activities and valid Chase reset checkpoints', () => {
+  const activity = {
+    ...makeActivity('chase-expense'),
+    source: 'chase',
+  }
+  assert.doesNotThrow(() => validateBudgetData(makeBudgetData({
+    activities: [activity],
+    chaseResetActivityIdsByMonth: {
+      '2026-01': ['chase-expense'],
+    },
+  })))
+})
+
+test('rejects invalid activity sources and Chase reset checkpoints', () => {
+  assert.throws(
+    () => validateBudgetData(makeBudgetData({
+      activities: [{ ...makeActivity('invalid-source'), source: 'unknown' }],
+    })),
+    { code: 'invalid-argument' },
+  )
+
+  assert.throws(
+    () => validateBudgetData(makeBudgetData({
+      chaseResetActivityIdsByMonth: {
+        '2026-13': ['activity-1'],
+      },
+    })),
+    { code: 'invalid-argument' },
+  )
+})
+
 test('rejects invalid monthly budgets and duplicate activity IDs', () => {
   assert.throws(
     () => validateBudgetData(makeBudgetData({

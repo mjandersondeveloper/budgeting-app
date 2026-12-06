@@ -17,18 +17,21 @@ afterEach(() => {
 
 describe('budget app phase 1', () => {
   it.each([
-    { actualExpenseCents: 40000, expectedAmount: '$100.00', expectedClass: 'cashflow-positive' },
-    { actualExpenseCents: 60000, expectedAmount: '-$100.00', expectedClass: 'cashflow-negative' },
-  ])('labels and colors surplus variance based on its sign', ({
-    actualExpenseCents,
+    { mortgageCents: 30000, expectedAmount: '$500.00', expectedTone: 'is-positive' },
+    { mortgageCents: 90000, expectedAmount: '-$100.00', expectedTone: 'is-negative' },
+  ])('shows the running monthly cash flow using actual credits and expenses', ({
+    mortgageCents,
     expectedAmount,
-    expectedClass,
+    expectedTone,
   }) => {
     const month = getCurrentMonthKey()
     const data = createInitialBudgetData(month)
     data.budgetTemplate = {
       'income:marcus-after-tax-income': 100000,
+      'income:credits': 40000,
       'home-bills:mortgage': 50000,
+      'debt:debt': 10000,
+      'savings:joint-savings': 20000,
     }
     data.budgetsByMonth[month] = data.budgetTemplate
     data.activities = [
@@ -37,22 +40,79 @@ describe('budget app phase 1', () => {
         date: `${month}-01`,
         description: 'Paycheck',
         categoryId: 'income:marcus-after-tax-income',
-        amountCents: 100000,
+        amountCents: 80000,
+      },
+      {
+        id: 'credit',
+        date: `${month}-02`,
+        description: 'Card refund',
+        categoryId: 'income:credits',
+        amountCents: 5000,
       },
       {
         id: 'mortgage',
-        date: `${month}-02`,
+        date: `${month}-03`,
         description: 'Mortgage payment',
         categoryId: 'home-bills:mortgage',
-        amountCents: actualExpenseCents,
+        amountCents: mortgageCents,
+      },
+      {
+        id: 'debt-payment',
+        date: `${month}-04`,
+        description: 'Debt payment',
+        categoryId: 'debt:debt',
+        amountCents: 5000,
       },
     ]
     saveBudgetData(data)
 
     render(<App />)
 
-    expect(screen.getByText('Surplus vs. Plan')).toBeInTheDocument()
-    expect(screen.getByText(expectedAmount)).toHaveClass(expectedClass)
+    const cashFlow = screen.getByRole('region', { name: 'Monthly cash flow' })
+    const getLine = (label) => {
+      const line = [...cashFlow.querySelectorAll('.cashflow-summary-item')]
+        .find((item) => item.querySelector('span').textContent.trim().startsWith(label))
+      return within(line)
+    }
+    const planHeading = screen.getByRole('heading', { name: 'Budget by category' })
+    expect(
+      cashFlow.compareDocumentPosition(planHeading) &
+      document.defaultView.Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    const summaryIcons = [...cashFlow.querySelectorAll('.cashflow-summary-icon')]
+    expect(
+      summaryIcons.map((icon) => icon.querySelector('svg')?.dataset.icon),
+    ).toEqual(['income', 'credits', 'savings', 'expenses'])
+    expect(
+      summaryIcons.map((icon) => icon.querySelector('svg')?.getAttribute('stroke-width')),
+    ).toEqual(['1.8', '1.8', '1.8', '1.8'])
+    expect(
+      summaryIcons.every((icon) => icon.getAttribute('aria-hidden') === 'true'),
+    ).toBe(true)
+    const getActivityIcon = (description) =>
+      screen.getByText(description).closest('.activity-row')
+        .querySelector('.activity-avatar svg')?.dataset.icon
+    expect(getActivityIcon('Paycheck')).toBe('income')
+    expect(getActivityIcon('Card refund')).toBe('credits')
+    expect(getActivityIcon('Mortgage payment')).toBe('expenses')
+    expect(screen.queryByRole('region', { name: 'Monthly budget summary' }))
+      .not.toBeInTheDocument()
+    expect(getLine('Budgeted Monthly Income').getByText('$1,000.00'))
+      .toBeInTheDocument()
+    expect(getLine('Budgeted Monthly Income').getByText('Actual $800.00 received'))
+      .toBeInTheDocument()
+    expect(getLine('Credits').getByText('$50.00')).toBeInTheDocument()
+    expect(getLine('Credits').getByText('Actual only')).toBeInTheDocument()
+    expect(getLine('Budgeted Savings').getByText('$200.00')).toBeInTheDocument()
+    expect(getLine('Budgeted Savings').getByText('Actual $0.00 saved'))
+      .toBeInTheDocument()
+    expect(getLine('Actual Expenses + Debt').getByText(
+      `$${((mortgageCents + 5000) / 100).toFixed(2)}`,
+    )).toBeInTheDocument()
+    expect(getLine('Actual Expenses + Debt').getByText('of $600.00 planned'))
+      .toBeInTheDocument()
+    const result = within(cashFlow).getByText(expectedAmount)
+    expect(result.closest('strong')).toHaveClass(expectedTone)
   })
 
   it('shows one add activity action on the empty Activity page', async () => {
@@ -66,20 +126,43 @@ describe('budget app phase 1', () => {
     expect(screen.getByRole('button', { name: 'Add activity' })).toBeInTheDocument()
   })
 
-  it('groups all backup and export actions together in Settings', async () => {
+  it('shows colored income, expense, and savings tiles on the Budgets page', async () => {
+    const user = userEvent.setup()
+
+    render(<App />)
+    await user.click(screen.getAllByRole('button', { name: 'Budgets' })[0])
+
+    const topline = document.querySelector('.budget-topline')
+    const tiles = [...topline.children]
+    expect(tiles).toHaveLength(3)
+    expect(tiles[0]).toHaveClass('cashflow-summary-income')
+    expect(tiles[1]).toHaveClass('cashflow-summary-expenses')
+    expect(tiles[2]).toHaveClass('cashflow-summary-savings')
+    expect(
+      [...topline.querySelectorAll('.cashflow-summary-icon')]
+        .map((icon) => icon.querySelector('svg')?.dataset.icon),
+    ).toEqual(['income', 'expenses', 'savings'])
+    expect(within(topline).queryByText('Fun money available each'))
+      .not.toBeInTheDocument()
+  })
+
+  it('keeps only full backup actions and removes CSV options', async () => {
     const user = userEvent.setup()
 
     render(<App />)
     await user.click(screen.getAllByRole('button', { name: 'Settings' })[0])
 
-    const backupSection = screen.getByRole('heading', { name: 'Take your data with you' })
+    const backupSection = screen.getByRole('heading', { name: 'Full backup' })
       .closest('section')
     const actions = backupSection.querySelector('.settings-actions')
 
     expect(within(actions).getByRole('button', { name: 'Download full backup' })).toBeInTheDocument()
-    expect(within(actions).getByRole('button', { name: 'Export activity CSV' })).toBeInTheDocument()
-    expect(within(actions).getByRole('button', { name: 'Export budget CSV' })).toBeInTheDocument()
     expect(within(actions).getByLabelText('Restore full backup')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Import budget CSV')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /CSV/ })).not.toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('button', { name: 'Budgets' })[0])
+    expect(screen.queryByRole('button', { name: /CSV/ })).not.toBeInTheDocument()
   })
 
   it('copies the previous month budget without copying activity or changing the template', async () => {
@@ -88,7 +171,10 @@ describe('budget app phase 1', () => {
     const previousMonth = getPreviousMonthKey(month)
     const data = createInitialBudgetData(month)
     data.budgetTemplate = { 'home-bills:mortgage': 80000 }
-    data.budgetsByMonth[previousMonth] = { 'home-bills:mortgage': 120000 }
+    data.budgetsByMonth[previousMonth] = {
+      'home-bills:mortgage': 120000,
+      'income:credits': 4000,
+    }
     data.activities.push({
       id: 'previous-month-entry',
       date: `${previousMonth}-18`,
@@ -108,8 +194,31 @@ describe('budget app phase 1', () => {
     expect(screen.getByText(/copied .* plan to/i)).toBeInTheDocument()
     const saved = JSON.parse(window.localStorage.getItem('household-budget-phase1-v1'))
     expect(saved.budgetsByMonth[month]['home-bills:mortgage']).toBe(120000)
+    expect(saved.budgetsByMonth[month]).not.toHaveProperty('income:credits')
     expect(saved.budgetTemplate['home-bills:mortgage']).toBe(80000)
     expect(saved.activities).toHaveLength(1)
+  })
+
+  it('keeps Credits actual-only when saving a monthly plan', async () => {
+    const user = userEvent.setup()
+    const month = getCurrentMonthKey()
+    const data = createInitialBudgetData(month)
+    data.budgetTemplate = { 'income:credits': 2500 }
+    data.budgetsByMonth[month] = { 'income:credits': 2500 }
+    saveBudgetData(data)
+
+    render(<App />)
+    await user.click(screen.getAllByRole('button', { name: 'Budgets' })[0])
+    const creditsRow = screen.getByText('Credits').closest('.budget-category-row')
+    expect(within(creditsRow).getByText('Actual only')).toBeInTheDocument()
+    expect(within(creditsRow).queryByLabelText('Credits planned amount'))
+      .not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Save monthly plan' }))
+
+    const saved = JSON.parse(window.localStorage.getItem('household-budget-phase1-v1'))
+    expect(saved.budgetTemplate).not.toHaveProperty('income:credits')
+    expect(saved.budgetsByMonth[month]).not.toHaveProperty('income:credits')
   })
 
   it('asks before replacing a plan already saved for the selected month', async () => {
@@ -154,6 +263,7 @@ describe('budget app phase 1', () => {
     const activityDialog = screen.getByRole('dialog', { name: /add activity/i })
     await user.type(within(activityDialog).getByLabelText(/description/i), 'Pet store')
     await user.type(within(activityDialog).getByLabelText(/amount/i), '40')
+    await user.selectOptions(within(activityDialog).getByLabelText('Source'), 'other')
     const saved = JSON.parse(window.localStorage.getItem('household-budget-phase1-v1'))
     const customCategory = saved.customCategories[0]
     await user.selectOptions(
@@ -162,7 +272,7 @@ describe('budget app phase 1', () => {
     )
     await user.click(within(activityDialog).getByRole('button', { name: /add activity/i }))
     await user.click(screen.getAllByRole('button', { name: 'Activity' })[0])
-    expect(screen.getByText('Bird Supplies · Pets')).toBeInTheDocument()
+    expect(screen.getByText('Bird Supplies · Pets · Other')).toBeInTheDocument()
 
     await user.click(screen.getAllByRole('button', { name: 'Budgets' })[0])
     const updatedGroup = screen.getByRole('heading', { name: 'Pets' })
@@ -246,8 +356,6 @@ describe('budget app phase 1', () => {
     render(<App />)
 
     expect(screen.getByText('The Andersons')).toBeInTheDocument()
-    expect(screen.getByText('Spent + debt').closest('.stat-card')).toHaveClass('stat-over-budget')
-    expect(screen.getByText('Monthly income').closest('.stat-card')).not.toHaveClass('stat-over-budget')
     const foodSummary = screen.getByText('Food & Dining').closest('.group-summary')
     expect(foodSummary).toHaveClass('over-budget')
     expect(within(foodSummary).getByText(/Over plan/)).toHaveClass('over-budget-inline')
@@ -263,7 +371,10 @@ describe('budget app phase 1', () => {
     expect(within(foodGroup).getByText('Over plan')).toHaveClass('over-budget-badge')
     expect(screen.getByLabelText('Marcus After-Tax Income planned amount').closest('.budget-category-row'))
       .not.toHaveClass('over-budget-row')
-    expect(screen.getByLabelText('Credits planned amount')).toBeInTheDocument()
+    const creditsRow = screen.getByText('Credits').closest('.budget-category-row')
+    expect(within(creditsRow).getByText('Actual only')).toBeInTheDocument()
+    expect(within(creditsRow).queryByLabelText('Credits planned amount'))
+      .not.toBeInTheDocument()
   })
 
   it('highlights missing required entries and summarizes budget issues', () => {
@@ -275,19 +386,20 @@ describe('budget app phase 1', () => {
       .filter((category) => category.requiresMonthlyEntry && category.type !== 'allocation')
     const data = createInitialBudgetData(month)
     data.budgetTemplate = {
-      ...Object.fromEntries(requiredCategories.map((category) => [category.id, 100])),
+      ...Object.fromEntries(requiredCategories.map((category) => [
+        category.id,
+        category.id === unpaidCategory ? 10000 : 100,
+      ])),
       [groceryCategory]: 1000,
     }
     data.budgetsByMonth[month] = data.budgetTemplate
-    data.activities = requiredCategories
-      .filter((category) => category.id !== unpaidCategory)
-      .map((category, index) => ({
-        id: `payment-${index}`,
-        date: `${month}-01`,
-        description: `${category.name} payment`,
-        categoryId: category.id,
-        amountCents: 100,
-      }))
+    data.activities = requiredCategories.map((category, index) => ({
+      id: `payment-${index}`,
+      date: `${month}-01`,
+      description: `${category.name} payment`,
+      categoryId: category.id,
+      amountCents: category.id === unpaidCategory ? 5000 : 100,
+    }))
     data.activities.push({
       id: 'grocery',
       date: `${month}-02`,
@@ -307,13 +419,16 @@ describe('budget app phase 1', () => {
       .toHaveClass('required-entry-missing')
     expect(screen.getByText('Mortgage').closest('.group-detail-row'))
       .toHaveClass('missing-required-row')
+    expect(screen.getByText('Mortgage').closest('.group-detail-row'))
+      .toHaveTextContent('$50.00')
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Budgets' })[0])
 
     const mortgageRow = screen.getByLabelText('Mortgage planned amount')
       .closest('.budget-category-row')
     expect(mortgageRow).toHaveClass('missing-required-row')
-    expect(mortgageRow).toHaveTextContent('Not recorded')
+    expect(mortgageRow).toHaveTextContent('Not fully funded')
+    expect(mortgageRow).toHaveTextContent('$50.00 actual')
     expect(screen.getByRole('heading', { name: 'Home / Bills' })
       .closest('.budget-group-heading')).toHaveClass('required-entry-missing')
     expect(screen.getByLabelText('Kroger/Giant Eagle planned amount')
@@ -411,7 +526,8 @@ describe('budget app phase 1', () => {
     render(<App />)
 
     expect(screen.getByText('Activity check-in')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Monthly cash flow' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Monthly cash flow' }))
+      .toBeInTheDocument()
     for (const [index, person] of ['Marcus', 'Alexa'].entries()) {
       const item = screen.getByText(person).closest('.fun-money-person-card')
       expect(item).toHaveClass(`is-${expectedStates[index]}`)
@@ -471,6 +587,7 @@ describe('budget app phase 1', () => {
     const dialog = screen.getByRole('dialog', { name: /add activity/i })
     await user.type(within(dialog).getByLabelText(/description/i), 'Grocery run')
     await user.type(within(dialog).getByLabelText(/amount/i), '42.15')
+    await user.selectOptions(within(dialog).getByLabelText('Source'), 'chase')
     await user.selectOptions(
       within(dialog).getByLabelText(/category/i),
       'monthly-misc:kroger-giant-eagle',
@@ -481,7 +598,260 @@ describe('budget app phase 1', () => {
     expect(screen.getAllByText('-$42.15')).not.toHaveLength(0)
     expect(
       JSON.parse(window.localStorage.getItem('household-budget-phase1-v1')).activities,
-    ).toHaveLength(1)
+    ).toMatchObject([{ source: 'chase' }])
+  })
+
+  it('requires a source and correctly updates an existing legacy activity', async () => {
+    const user = userEvent.setup()
+    const month = getCurrentMonthKey()
+    const data = createInitialBudgetData(month)
+    data.activities.push({
+      id: 'legacy-activity',
+      description: 'Old grocery entry',
+      amountCents: 2500,
+      categoryId: 'monthly-misc:kroger-giant-eagle',
+      date: `${month}-10`,
+    })
+    saveBudgetData(data)
+
+    render(<App />)
+    await user.click(screen.getAllByRole('button', { name: 'Activity' })[0])
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit activity' })
+    const sourceSelect = within(dialog).getByLabelText(/Source/)
+    expect(sourceSelect).toHaveValue('')
+    expect(sourceSelect).not.toBeRequired()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+    expect(dialog).toBeInTheDocument()
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/choose a source/i)
+    expect(
+      JSON.parse(window.localStorage.getItem('household-budget-phase1-v1'))
+        .activities[0].description,
+    ).toBe('Old grocery entry')
+
+    await user.clear(within(dialog).getByLabelText('Description'))
+    await user.type(within(dialog).getByLabelText('Description'), 'Updated grocery entry')
+    await user.clear(within(dialog).getByLabelText(/Amount/))
+    await user.type(within(dialog).getByLabelText(/Amount/), '31.50')
+    await user.selectOptions(sourceSelect, 'huntington')
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }))
+
+    expect(screen.queryByRole('dialog', { name: 'Edit activity' })).not.toBeInTheDocument()
+    expect(screen.getByText('Updated grocery entry')).toBeInTheDocument()
+    const [updatedActivity] = JSON.parse(
+      window.localStorage.getItem('household-budget-phase1-v1'),
+    ).activities
+    expect(updatedActivity).toMatchObject({
+      id: 'legacy-activity',
+      description: 'Updated grocery entry',
+      amountCents: 3150,
+      source: 'huntington',
+    })
+  })
+
+  it('resets the selected month Chase total without deleting history', async () => {
+    const user = userEvent.setup()
+    const month = getCurrentMonthKey()
+    const data = createInitialBudgetData(month)
+    data.activities = [
+      {
+        id: 'chase-expense',
+        description: 'Chase groceries',
+        amountCents: 5000,
+        categoryId: 'monthly-misc:kroger-giant-eagle',
+        date: `${month}-02`,
+        source: 'chase',
+      },
+      {
+        id: 'huntington-expense',
+        description: 'Huntington utilities',
+        amountCents: 4000,
+        categoryId: 'home-bills:electricity',
+        date: `${month}-03`,
+        source: 'huntington',
+      },
+      {
+        id: 'chase-credit',
+        description: 'Card refund',
+        amountCents: 1000,
+        categoryId: 'income:credits',
+        date: `${month}-04`,
+        source: 'chase',
+      },
+      {
+        id: 'chase-payment',
+        description: 'Card payment',
+        amountCents: 2000,
+        categoryId: 'debt:debt',
+        date: `${month}-05`,
+        source: 'chase',
+      },
+      {
+        id: 'chase-paycheck',
+        description: 'Paycheck',
+        amountCents: 100000,
+        categoryId: 'income:marcus-after-tax-income',
+        date: `${month}-06`,
+        source: 'chase',
+      },
+    ]
+    saveBudgetData(data)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    render(<App />)
+    await user.click(screen.getAllByRole('button', { name: 'Activity' })[0])
+
+    const chasePanel = screen.getByRole('region', {
+      name: 'Chase credit card running total',
+    })
+    expect(within(chasePanel).getByText('$40.00')).toBeInTheDocument()
+    await user.click(within(chasePanel).getByRole('button', { name: 'Reset Chase total' }))
+
+    expect(within(chasePanel).getByText('$0.00')).toBeInTheDocument()
+    const savedAfterReset = JSON.parse(
+      window.localStorage.getItem('household-budget-phase1-v1'),
+    )
+    expect(savedAfterReset.activities).toHaveLength(5)
+    expect(savedAfterReset.chaseResetActivityIdsByMonth[month]).toEqual(
+      data.activities.map((activity) => activity.id),
+    )
+
+    await user.click(screen.getAllByRole('button', { name: /add activity/i })[0])
+    const dialog = screen.getByRole('dialog', { name: /add activity/i })
+    await user.type(within(dialog).getByLabelText(/description/i), 'New card charge')
+    await user.type(within(dialog).getByLabelText(/amount/i), '7.50')
+    await user.selectOptions(within(dialog).getByLabelText('Source'), 'chase')
+    await user.selectOptions(
+      within(dialog).getByLabelText(/category/i),
+      'monthly-misc:kroger-giant-eagle',
+    )
+    await user.click(within(dialog).getByRole('button', { name: /add activity/i }))
+
+    expect(within(chasePanel).getByText('$7.50')).toBeInTheDocument()
+  })
+
+  it('shows the Chase total on Activity and keeps it off Overview', async () => {
+    const user = userEvent.setup()
+    const month = getCurrentMonthKey()
+    const data = createInitialBudgetData(month)
+    data.activities.push({
+      id: 'chase-gas',
+      description: 'Gas station',
+      amountCents: 2549,
+      categoryId: 'car:gas',
+      date: `${month}-02`,
+      source: 'chase',
+    })
+    saveBudgetData(data)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    render(<App />)
+
+    expect(
+      screen.queryByRole('region', { name: 'Chase credit card running total' }),
+    ).not.toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('button', { name: 'Activity' })[0])
+
+    const activityPanel = screen.getByRole('region', {
+      name: 'Chase credit card running total',
+    })
+    expect(within(activityPanel).getByText('$25.49')).toBeInTheDocument()
+    await user.click(
+      within(activityPanel).getByRole('button', { name: 'Reset Chase total' }),
+    )
+    expect(within(activityPanel).getByText('$0.00')).toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('button', { name: 'Overview' })[0])
+    expect(
+      screen.queryByRole('region', { name: 'Chase credit card running total' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('includes previously recorded Chase charges when restoring the reset checkpoint', async () => {
+    const user = userEvent.setup()
+    const month = getCurrentMonthKey()
+    const data = createInitialBudgetData(month)
+    data.activities = [
+      {
+        id: 'legacy-chase-expense',
+        description: 'Legacy Chase charge',
+        amountCents: 5000,
+        categoryId: 'monthly-misc:kroger-giant-eagle',
+        date: `${month}-02`,
+        source: 'chase',
+      },
+      {
+        id: 'legacy-chase-credit',
+        description: 'Legacy Chase credit',
+        amountCents: 1000,
+        categoryId: 'income:credits',
+        date: `${month}-03`,
+        source: 'chase',
+      },
+      {
+        id: 'unassigned-expense',
+        description: 'Unassigned legacy charge',
+        amountCents: 3000,
+        categoryId: 'car:gas',
+        date: `${month}-04`,
+        source: 'unassigned',
+      },
+    ]
+    data.chaseResetActivityIdsByMonth[month] = data.activities.map(
+      (activity) => activity.id,
+    )
+    saveBudgetData(data)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+
+    render(<App />)
+    await user.click(screen.getAllByRole('button', { name: 'Activity' })[0])
+
+    const chasePanel = screen.getByRole('region', {
+      name: 'Chase credit card running total',
+    })
+    expect(within(chasePanel).getByText('$0.00')).toBeInTheDocument()
+    await user.click(
+      within(chasePanel).getByRole('button', { name: 'Include prior charges' }),
+    )
+
+    expect(within(chasePanel).getByText('$40.00')).toBeInTheDocument()
+    const restoredData = JSON.parse(
+      window.localStorage.getItem('household-budget-phase1-v1'),
+    )
+    expect(restoredData.activities).toHaveLength(3)
+    expect(restoredData.chaseResetActivityIdsByMonth).not.toHaveProperty(month)
+  })
+
+  it('leaves the Chase total unchanged when reset is cancelled', async () => {
+    const user = userEvent.setup()
+    const month = getCurrentMonthKey()
+    const data = createInitialBudgetData(month)
+    data.activities.push({
+      id: 'chase-expense',
+      description: 'Chase groceries',
+      amountCents: 1250,
+      categoryId: 'monthly-misc:kroger-giant-eagle',
+      date: `${month}-02`,
+      source: 'chase',
+    })
+    saveBudgetData(data)
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+
+    render(<App />)
+    await user.click(screen.getAllByRole('button', { name: 'Activity' })[0])
+    const chasePanel = screen.getByRole('region', {
+      name: 'Chase credit card running total',
+    })
+    await user.click(within(chasePanel).getByRole('button', { name: 'Reset Chase total' }))
+
+    expect(within(chasePanel).getByText('$12.50')).toBeInTheDocument()
+    expect(
+      JSON.parse(window.localStorage.getItem('household-budget-phase1-v1'))
+        .chaseResetActivityIdsByMonth,
+    ).toEqual({})
   })
 
   it('clears only selected-month activity and preserves plans and other months', async () => {

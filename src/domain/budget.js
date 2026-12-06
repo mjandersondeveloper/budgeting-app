@@ -1,3 +1,5 @@
+import { CREDITS_CATEGORY_ID } from '../data/categories'
+
 export function getCurrentMonthKey(date = new Date()) {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -41,7 +43,8 @@ export function summarizeBudget({ groups, budgets, activities }) {
 
   const byGroup = groups.map((group) => {
     const plannedCents = group.categories.reduce(
-      (total, category) => total + (budgets[category.id] ?? 0),
+      (total, category) =>
+        total + (category.isActualOnly ? 0 : (budgets[category.id] ?? 0)),
       0,
     )
     const actualCents = group.categories.reduce(
@@ -50,7 +53,9 @@ export function summarizeBudget({ groups, budgets, activities }) {
     )
 
     const categories = group.categories.map((category) => {
-      const categoryPlannedCents = budgets[category.id] ?? 0
+      const categoryPlannedCents = category.isActualOnly
+        ? 0
+        : budgets[category.id] ?? 0
       const categoryActualCents = actuals[category.id] ?? 0
       const requiresMonthlyEntry = Boolean(category.requiresMonthlyEntry)
 
@@ -67,7 +72,7 @@ export function summarizeBudget({ groups, budgets, activities }) {
         isMissingRequiredEntry:
           requiresMonthlyEntry &&
           categoryPlannedCents > 0 &&
-          categoryActualCents <= 0,
+          categoryActualCents < categoryPlannedCents,
       }
     })
 
@@ -97,11 +102,13 @@ export function summarizeBudget({ groups, budgets, activities }) {
   const actualSavingsCents = groupTotal('savings', 'actualCents')
   const plannedIncomeCents = groupTotal('income', 'plannedCents')
   const actualIncomeCents = groupTotal('income', 'actualCents')
-  const plannedSurplusCents =
-    plannedIncomeCents -
-    plannedExpensesCents -
-    plannedDebtCents -
-    plannedSavingsCents
+  const actualCreditsCents = actuals[CREDITS_CATEGORY_ID] ?? 0
+  const actualExpensesWithDebtCents = actualExpensesCents + actualDebtCents
+  const cashFlowRemainingCents =
+    plannedIncomeCents +
+    actualCreditsCents -
+    plannedSavingsCents -
+    actualExpensesWithDebtCents
   const actualSurplusCents =
     actualIncomeCents - actualExpensesCents - actualDebtCents - actualSavingsCents
   const perPersonFunMoneyCents = Math.trunc(actualSurplusCents / 2)
@@ -133,17 +140,17 @@ export function summarizeBudget({ groups, budgets, activities }) {
   return {
     byGroup,
     plannedExpensesCents: plannedExpensesCents + plannedDebtCents,
-    actualExpensesCents: actualExpensesCents + actualDebtCents,
+    actualExpensesCents: actualExpensesWithDebtCents,
     plannedIncomeCents,
     actualIncomeCents,
+    actualCreditsCents,
+    cashFlowRemainingCents,
     plannedSavingsCents,
     actualSavingsCents,
-    plannedSurplusCents,
     actualSurplusCents,
     perPersonFunMoneyCents,
     plannedFunMoneyCents: actualSurplusCents,
     actualFunMoneyCents: groupTotal('allocation', 'actualCents'),
-    endingBalanceCents: actualSurplusCents - plannedSurplusCents,
   }
 }
 
