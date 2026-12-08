@@ -22,12 +22,20 @@ describe('budget category groups', () => {
 
   it('keeps debt specific and clearly labels its fallback category', () => {
     const debt = categoryGroups.find((group) => group.id === 'debt')
-    expect(debt.categories).toEqual([
+    expect(debt.categories).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 'debt:chase-card-payment',
+        name: 'Chase Card Payment',
+        type: 'debt',
+        isActualOnly: true,
+        isTransfer: true,
+      }),
       expect.objectContaining({
         id: 'debt:debt',
         name: 'Other Debt Payment',
         aliases: ['Debt'],
       }),
-    ])
+    ]))
+    expect(debt.categories[0].id).toBe('debt:chase-card-payment')
   })
 })

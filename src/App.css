@@ -1231,7 +1231,7 @@
 
 .chase-total-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 20px;
   margin-bottom: 18px;
@@ -1263,15 +1263,6 @@
   font-size: clamp(20px, 2vw, 26px);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
-  white-space: nowrap;
-}
-
-.chase-total-actions {
-  display: grid;
-  gap: 8px;
-}
-
-.chase-total-actions > .button {
   white-space: nowrap;
 }
 
@@ -1861,6 +1852,20 @@
   font-size: 16px;
 }
 
+.activity-form select {
+  --select-caret-color: #758078;
+  appearance: none;
+  padding-right: 36px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--select-caret-color) 50%),
+    linear-gradient(135deg, var(--select-caret-color) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) 50%,
+    calc(100% - 10px) 50%;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
+}
+
 .activity-form textarea {
   resize: vertical;
 }
@@ -2123,14 +2128,6 @@
     grid-row: 1;
   }
 
-  .chase-total-actions {
-    grid-column: 1 / -1;
-  }
-
-  .chase-total-actions > .button {
-    width: 100%;
-  }
-
   .panel-toolbar {
     align-items: flex-start;
     flex-direction: column;
@@ -2147,12 +2144,41 @@
 
   .activity-row {
     grid-template-columns: 32px minmax(70px, 1fr) auto;
-    gap: 8px;
+    grid-template-rows: auto auto;
+    gap: 2px 8px;
     padding: 8px 0;
   }
 
-  .activity-row > .activity-date {
-    display: none;
+  .activity-list:not(.activity-list-compact) .activity-row > .activity-avatar {
+    grid-column: 1;
+    grid-row: 1 / 3;
+  }
+
+  .activity-list:not(.activity-list-compact) .activity-row > .activity-main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .activity-list:not(.activity-list-compact) .activity-row > .activity-date {
+    display: block;
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    font-size: 11px;
+    line-height: 1.2;
+    text-align: left;
+  }
+
+  .activity-list:not(.activity-list-compact) .activity-row > .activity-amount {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .activity-list:not(.activity-list-compact) .activity-row > .activity-actions {
+    grid-column: 3;
+    grid-row: 2;
+    justify-content: flex-end;
+    gap: 4px;
   }
 
   .activity-list-compact .activity-row {
@@ -2187,11 +2213,6 @@
   .activity-list-compact .activity-row-menu {
     grid-column: 4;
     grid-row: 1 / 3;
-  }
-
-  .activity-row > .activity-actions {
-    grid-column: 2 / -1;
-    justify-content: flex-end;
   }
 
   .activity-main strong {

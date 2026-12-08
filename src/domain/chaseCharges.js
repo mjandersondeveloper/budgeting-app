@@ -11,9 +11,11 @@ export function getChaseChargeTotalCents({
   const excludedIds = new Set(excludedActivityIds)
 
   return activities.reduce((total, activity) => {
-    if (activity.source !== 'chase' || excludedIds.has(activity.id)) return total
+    if (excludedIds.has(activity.id)) return total
 
     const category = categoriesById.get(activity.categoryId)
+    if (category?.isTransfer) return total - activity.amountCents
+    if (activity.source !== 'chase') return total
     if (category?.type === 'expense') return total + activity.amountCents
     if (activity.categoryId === CREDITS_CATEGORY_ID) {
       return total - activity.amountCents

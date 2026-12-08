@@ -123,7 +123,7 @@ describe('local budget storage', () => {
     expect(restored.categoryNameOverrides).toEqual({})
   })
 
-  it('round-trips Chase sources and monthly reset checkpoints', () => {
+  it('round-trips Chase payment entries and legacy reset checkpoints', () => {
     const data = createInitialBudgetData('2026-11')
     data.activities.push({
       id: 'chase-grocery',
@@ -133,11 +133,23 @@ describe('local budget storage', () => {
       date: '2026-11-18',
       source: 'chase',
     })
+    data.activities.push({
+      id: 'chase-payment',
+      description: 'Chase card payment',
+      amountCents: 2500,
+      categoryId: 'debt:chase-card-payment',
+      date: '2026-11-20',
+      source: 'huntington',
+    })
     data.chaseResetActivityIdsByMonth['2026-11'] = ['chase-grocery']
 
     const restored = importBudgetBackup(exportBudgetBackup(data))
 
     expect(restored.activities[0].source).toBe('chase')
+    expect(restored.activities[1]).toEqual(expect.objectContaining({
+      categoryId: 'debt:chase-card-payment',
+      source: 'huntington',
+    }))
     expect(restored.chaseResetActivityIdsByMonth['2026-11'])
       .toEqual(['chase-grocery'])
   })

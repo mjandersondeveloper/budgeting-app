@@ -35,8 +35,12 @@ function exceedsPlan(type, actualCents, plannedCents) {
 
 export function summarizeBudget({ groups, budgets, activities }) {
   const actuals = {}
+  const categoriesById = new Map(
+    groups.flatMap((group) => group.categories.map((category) => [category.id, category])),
+  )
 
   for (const activity of activities) {
+    if (categoriesById.get(activity.categoryId)?.isTransfer) continue
     actuals[activity.categoryId] =
       (actuals[activity.categoryId] ?? 0) + activity.amountCents
   }
@@ -52,29 +56,31 @@ export function summarizeBudget({ groups, budgets, activities }) {
       0,
     )
 
-    const categories = group.categories.map((category) => {
-      const categoryPlannedCents = category.isActualOnly
-        ? 0
-        : budgets[category.id] ?? 0
-      const categoryActualCents = actuals[category.id] ?? 0
-      const requiresMonthlyEntry = Boolean(category.requiresMonthlyEntry)
+    const categories = group.categories
+      .filter((category) => !category.isTransfer)
+      .map((category) => {
+        const categoryPlannedCents = category.isActualOnly
+          ? 0
+          : budgets[category.id] ?? 0
+        const categoryActualCents = actuals[category.id] ?? 0
+        const requiresMonthlyEntry = Boolean(category.requiresMonthlyEntry)
 
-      return {
-        ...category,
-        plannedCents: categoryPlannedCents,
-        actualCents: categoryActualCents,
-        remainingCents: categoryPlannedCents - categoryActualCents,
-        isOverBudget: exceedsPlan(
-          category.type,
-          categoryActualCents,
-          categoryPlannedCents,
-        ),
-        isMissingRequiredEntry:
-          requiresMonthlyEntry &&
-          categoryPlannedCents > 0 &&
-          categoryActualCents < categoryPlannedCents,
-      }
-    })
+        return {
+          ...category,
+          plannedCents: categoryPlannedCents,
+          actualCents: categoryActualCents,
+          remainingCents: categoryPlannedCents - categoryActualCents,
+          isOverBudget: exceedsPlan(
+            category.type,
+            categoryActualCents,
+            categoryPlannedCents,
+          ),
+          isMissingRequiredEntry:
+            requiresMonthlyEntry &&
+            categoryPlannedCents > 0 &&
+            categoryActualCents < categoryPlannedCents,
+        }
+      })
 
     return {
       ...group,
