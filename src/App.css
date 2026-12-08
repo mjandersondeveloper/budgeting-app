@@ -828,19 +828,39 @@
 
 .activity-list-compact .activity-row {
   min-height: 61px;
-  grid-template-columns: 32px minmax(70px, 1fr) 48px auto var(--control-height);
-  gap: 9px;
+  grid-template-columns: 32px minmax(70px, 1fr) auto var(--control-height);
+  grid-template-rows: auto auto;
+  gap: 3px 9px;
 }
 
 .activity-list-compact .activity-avatar {
   width: 30px;
   height: 30px;
   border-radius: 10px;
+  grid-column: 1;
+  grid-row: 1 / 3;
+}
+
+.activity-list-compact .activity-main {
+  grid-column: 2;
+  grid-row: 1;
 }
 
 .activity-list-compact .activity-date {
   display: block;
-  text-align: right;
+  grid-column: 2;
+  grid-row: 2;
+  text-align: left;
+}
+
+.activity-list-compact .activity-amount {
+  grid-column: 3;
+  grid-row: 1 / 3;
+}
+
+.activity-list-compact .activity-row-menu {
+  grid-column: 4;
+  grid-row: 1 / 3;
 }
 
 .activity-row-menu {
