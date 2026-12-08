@@ -453,6 +453,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.42fr) minmax(310px, 1fr);
   align-items: start;
+  margin-top: 18px;
   gap: 18px;
 }
 
@@ -827,7 +828,7 @@
 
 .activity-list-compact .activity-row {
   min-height: 61px;
-  grid-template-columns: 32px minmax(70px, 1fr) auto 15px;
+  grid-template-columns: 32px minmax(70px, 1fr) 48px auto var(--control-height);
   gap: 9px;
 }
 
@@ -838,10 +839,17 @@
 }
 
 .activity-list-compact .activity-date {
-  display: none;
+  display: block;
+  text-align: right;
 }
 
-.row-edit {
+.activity-row-menu {
+  position: relative;
+  width: var(--control-height);
+  height: var(--control-height);
+}
+
+.activity-row-menu-trigger {
   display: grid;
   width: var(--control-height);
   height: var(--control-height);
@@ -854,6 +862,41 @@
   font-size: 16px;
   font-weight: 700;
   letter-spacing: 1px;
+}
+
+.activity-row-menu-options {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% - 4px);
+  right: 0;
+  display: grid;
+  min-width: 112px;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid #e8ece8;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(22 35 26 / 18%);
+}
+
+.activity-row:nth-last-child(-n + 2) .activity-row-menu-options {
+  top: auto;
+  bottom: calc(100% - 4px);
+}
+
+.activity-row-menu-options button {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #34443a;
+  cursor: pointer;
+  text-align: left;
+}
+
+.activity-row-menu-options button:hover {
+  background: #f0f5f1;
 }
 
 .activity-actions {
@@ -2004,8 +2047,12 @@
   }
 
   .group-summary summary {
-    grid-template-columns: 8px minmax(70px, 1fr) minmax(100px, auto) 35px 12px;
-    gap: 6px;
+    grid-template-columns: 8px minmax(0, 1fr) minmax(118px, auto) 12px;
+    gap: 8px;
+  }
+
+  .group-progress-mini {
+    display: none;
   }
 
   .group-summary-name {
@@ -2013,13 +2060,17 @@
   }
 
   .group-summary-amount {
-    font-size: 12px;
+    font-size: 13px;
+    line-height: 1.25;
   }
 
   .group-summary-amount small {
     display: block;
     margin-top: 2px;
     text-align: right;
+    font-size: 11px;
+    line-height: 1.3;
+    white-space: normal;
   }
 
   .fun-money-checkin {
@@ -2102,6 +2153,40 @@
 
   .activity-row > .activity-date {
     display: none;
+  }
+
+  .activity-list-compact .activity-row {
+    grid-template-columns: 32px minmax(0, 1fr) auto var(--control-height);
+    grid-template-rows: auto auto;
+    gap: 4px 8px;
+  }
+
+  .activity-list-compact .activity-avatar {
+    grid-column: 1;
+    grid-row: 1 / 3;
+  }
+
+  .activity-list-compact .activity-main {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .activity-list-compact .activity-row > .activity-date {
+    display: block;
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 11px;
+    text-align: left;
+  }
+
+  .activity-list-compact .activity-amount {
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
+
+  .activity-list-compact .activity-row-menu {
+    grid-column: 4;
+    grid-row: 1 / 3;
   }
 
   .activity-row > .activity-actions {
@@ -2298,7 +2383,7 @@
   }
 
   .group-summary summary {
-    grid-template-columns: 8px minmax(57px, 1fr) minmax(90px, auto) 25px 10px;
+    grid-template-columns: 8px minmax(0, 1fr) minmax(118px, auto) 10px;
     gap: 5px;
   }
 }

@@ -634,16 +634,18 @@ export function App({
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="local-card">
-            <span className={`local-indicator${shared ? ' cloud-indicator' : ''}`} />
-            <div>
-              <strong>{shared ? 'Shared household' : 'On this device'}</strong>
-              <p>{shared ? (isSaving ? 'Syncing changes…' : 'Live sync is on') : 'Syncing arrives in Phase 2'}</p>
+          {!shared && (
+            <div className="local-card">
+              <span className="local-indicator" />
+              <div>
+                <strong>On this device</strong>
+                <p>Syncing arrives in Phase 2</p>
+              </div>
             </div>
-          </div>
-          <p className="sidebar-footnote">
-            {shared ? 'Changes are saved to the household cloud.' : 'Saved only in this browser’s storage.'}
-          </p>
+          )}
+          {!shared && (
+            <p className="sidebar-footnote">Saved only in this browser’s storage.</p>
+          )}
         </div>
       </aside>
 
@@ -680,14 +682,12 @@ export function App({
         </header>
 
         <div className="page-content">
-          <div className="phase-banner" role="status">
-            <span className="phase-badge">{shared ? 'SHARED' : 'PHASE 1'}</span>
-            <span>
-              {shared
-                ? (isSaving ? 'Saving changes securely to the shared household…' : 'Your budget syncs live across household devices.')
-                : 'This browser only. Live sharing between devices is planned for Phase 2.'}
-            </span>
-          </div>
+          {!shared && (
+            <div className="phase-banner" role="status">
+              <span className="phase-badge">PHASE 1</span>
+              <span>This browser only. Live sharing between devices is planned for Phase 2.</span>
+            </div>
+          )}
 
           {(error || notice) && !categoryFormGroupId && !showActivityForm && (
             <div className={`message ${error ? 'message-error' : 'message-success'}`} role={error ? 'alert' : 'status'}>
@@ -717,6 +717,7 @@ export function App({
                 setEditingActivity(activity)
                 setShowActivityForm(true)
               }}
+              onDeleteActivity={deleteActivity}
             />
           )}
 
@@ -887,6 +888,7 @@ function OverviewPage({
   activities,
   onOpenBudgets,
   onOpenActivity,
+  onDeleteActivity,
 }) {
   const hasBudgets = summary.byGroup.some((group) => group.plannedCents !== 0)
   const expenseProgress = summary.plannedExpensesCents > 0
@@ -1069,10 +1071,11 @@ function OverviewPage({
           </div>
           {activities.length ? (
             <ActivityList
-              activities={activities.slice(0, 6)}
+              activities={activities.slice(0, 10)}
               categoryById={categoryById}
               groups={groups}
               onEdit={onOpenActivity}
+              onDelete={onDeleteActivity}
               compact
             />
           ) : (
@@ -1154,6 +1157,8 @@ function ActivityList({
   onDelete,
   compact = false,
 }) {
+  const [openMenuActivityId, setOpenMenuActivityId] = useState(null)
+
   return (
     <div className={`activity-list ${compact ? 'activity-list-compact' : ''}`}>
       {activities.map((activity) => {
@@ -1191,8 +1196,66 @@ function ActivityList({
                 <button className="text-button danger-text" onClick={() => onDelete(activity)}>Delete</button>
               </div>
             )}
-            {compact && onEdit && (
-              <button className="row-edit" onClick={() => onEdit(activity)} aria-label={`Edit ${activity.description}`}>···</button>
+            {compact && (onEdit || onDelete) && (
+              <div
+                className="activity-row-menu"
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) {
+                    setOpenMenuActivityId(null)
+                  }
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    setOpenMenuActivityId(null)
+                    event.currentTarget.querySelector('.activity-row-menu-trigger')?.focus()
+                  }
+                }}
+              >
+                <button
+                  className="activity-row-menu-trigger"
+                  type="button"
+                  aria-label={`More actions for ${activity.description}`}
+                  aria-expanded={openMenuActivityId === activity.id}
+                  aria-controls={openMenuActivityId === activity.id
+                    ? `activity-row-menu-${activity.id}`
+                    : undefined}
+                  onClick={() => setOpenMenuActivityId(
+                    openMenuActivityId === activity.id ? null : activity.id,
+                  )}
+                >
+                  <span aria-hidden="true">···</span>
+                </button>
+                {openMenuActivityId === activity.id && (
+                  <div
+                    className="activity-row-menu-options"
+                    id={`activity-row-menu-${activity.id}`}
+                  >
+                    {onEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuActivityId(null)
+                          onEdit(activity)
+                        }}
+                      >
+                        Edit
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button
+                        className="danger-text"
+                        type="button"
+                        onClick={() => {
+                          setOpenMenuActivityId(null)
+                          onDelete(activity)
+                        }}
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </article>
         )

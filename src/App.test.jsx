@@ -126,6 +126,117 @@ describe('budget app phase 1', () => {
     expect(screen.getByRole('button', { name: 'Add activity' })).toBeInTheDocument()
   })
 
+  it('hides shared status badges and the cloud-saved message', () => {
+    const data = createInitialBudgetData(getCurrentMonthKey())
+
+    render(<App shared householdId="test-household" initialData={data} />)
+
+    expect(document.querySelector('.phase-banner')).not.toBeInTheDocument()
+    expect(document.querySelector('.local-card')).not.toBeInTheDocument()
+    expect(document.querySelector('.sidebar-footnote')).not.toBeInTheDocument()
+  })
+
+  it('shows the ten latest activities with their dates in Recent', () => {
+    const month = getCurrentMonthKey()
+    const data = createInitialBudgetData(month)
+    data.activities = Array.from({ length: 12 }, (_, index) => {
+      const day = index + 1
+      return {
+        id: `recent-${day}`,
+        date: `${month}-${String(day).padStart(2, '0')}`,
+        description: `Recent activity ${day}`,
+        categoryId: 'home-bills:mortgage',
+        amountCents: 12000,
+        source: 'other',
+        note: '',
+      }
+    })
+    saveBudgetData(data)
+
+    render(<App />)
+
+    const recent = screen.getByRole('heading', { name: 'Latest activity' })
+      .closest('.recent-panel')
+    expect(recent.querySelectorAll('.activity-row')).toHaveLength(10)
+    expect(within(recent).getByText('Recent activity 12')).toBeInTheDocument()
+    expect(within(recent).getByText('Recent activity 3')).toBeInTheDocument()
+    expect(within(recent).queryByText('Recent activity 2')).not.toBeInTheDocument()
+    const latestDate = new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+    }).format(new Date(`${month}-12T12:00:00`))
+    expect(within(recent).getByText(latestDate)).toBeInTheDocument()
+  })
+
+  it('keeps editing available from the Recent activity actions', async () => {
+    const user = userEvent.setup()
+    const month = getCurrentMonthKey()
+    const data = createInitialBudgetData(month)
+    data.activities.push({
+      id: 'recent-groceries',
+      date: `${month}-03`,
+      description: 'Recent groceries',
+      categoryId: 'home-bills:mortgage',
+      amountCents: 12000,
+      source: 'other',
+      note: '',
+    })
+    saveBudgetData(data)
+
+    render(<App />)
+    await user.click(screen.getByRole('button', {
+      name: 'More actions for Recent groceries',
+    }))
+    await user.click(screen.getByRole('button', { name: 'Edit' }))
+
+    expect(screen.getByRole('dialog', { name: 'Edit activity' })).toBeInTheDocument()
+  })
+
+  it('deletes a Recent activity after confirmation and preserves it when cancelled', async () => {
+    const user = userEvent.setup()
+    const month = getCurrentMonthKey()
+    const data = createInitialBudgetData(month)
+    data.activities.push({
+      id: 'recent-groceries',
+      date: `${month}-03`,
+      description: 'Recent groceries',
+      categoryId: 'home-bills:mortgage',
+      amountCents: 12000,
+      source: 'other',
+      note: '',
+    })
+    saveBudgetData(data)
+    const confirm = vi.spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true)
+
+    render(<App />)
+    const actions = screen.getByRole('button', {
+      name: 'More actions for Recent groceries',
+    })
+    await user.click(actions)
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(confirm).toHaveBeenCalledWith(
+      'Delete “Recent groceries”? This cannot be undone.',
+    )
+    expect(screen.getByText('Recent groceries')).toBeInTheDocument()
+    expect(
+      JSON.parse(window.localStorage.getItem('household-budget-phase1-v1')).activities,
+    ).toHaveLength(1)
+
+    await user.click(actions)
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('Recent groceries')).not.toBeInTheDocument()
+    expect(
+      JSON.parse(window.localStorage.getItem('household-budget-phase1-v1')).activities,
+    ).toHaveLength(0)
+    expect(screen.getByText('Activity deleted.')).toBeInTheDocument()
+  })
+
   it('shows colored income, expense, and savings tiles on the Budgets page', async () => {
     const user = userEvent.setup()
 

@@ -168,11 +168,6 @@ body,
   box-shadow: 0 0 0 3px #332c1e;
 }
 
-.local-indicator.cloud-indicator {
-  background: #76c98c;
-  box-shadow: 0 0 0 3px #23392a;
-}
-
 .month-picker input,
 .search-field,
 .currency-input,
@@ -398,8 +393,22 @@ body,
 
 .activity-main > span,
 .activity-date,
-.row-edit {
+.activity-row-menu-trigger {
   color: #9eaca2;
+}
+
+.activity-row-menu-options {
+  border-color: #34443a;
+  background: #1a231d;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+.activity-row-menu-options button {
+  color: #dce5de;
+}
+
+.activity-row-menu-options button:hover {
+  background: #202b23;
 }
 
 .activity-amount {
