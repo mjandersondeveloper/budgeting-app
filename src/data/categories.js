@@ -133,6 +133,11 @@ export const categoryGroups = [
     type: 'debt',
     sheetHeading: 'MONTHLY DEBT PAYMENTS',
     categories: [
+      {
+        ...makeCategory('debt', 'Chase Card Payment', 'debt'),
+        isActualOnly: true,
+        isTransfer: true,
+      },
       makeCategory('debt', 'Other Debt Payment', 'debt', ['Debt'], 'debt:debt'),
     ],
   },

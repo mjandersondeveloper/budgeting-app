@@ -240,9 +240,11 @@ describe('summarizeBudget', () => {
         { categoryId: 'income:credits', amountCents: 4000 },
         { categoryId: 'home-bills:mortgage', amountCents: 20000 },
         { categoryId: 'debt:debt', amountCents: 6000 },
+        { categoryId: 'debt:chase-card-payment', amountCents: 25000 },
       ],
     })
     const incomeGroup = summary.byGroup.find((group) => group.id === 'income')
+    const debtGroup = summary.byGroup.find((group) => group.id === 'debt')
     const credits = incomeGroup.categories.find(
       (category) => category.id === 'income:credits',
     )
@@ -251,14 +253,18 @@ describe('summarizeBudget', () => {
     expect(summary.actualCreditsCents).toBe(4000)
     expect(summary.plannedSavingsCents).toBe(12000)
     expect(summary.actualExpensesCents).toBe(26000)
+    expect(debtGroup.actualCents).toBe(6000)
     expect(summary.cashFlowRemainingCents).toBe(66000)
     expect(incomeGroup.plannedCents).toBe(100000)
     expect(credits.plannedCents).toBe(0)
+    expect(
+      debtGroup.categories.some((category) => category.id === 'debt:chase-card-payment'),
+    ).toBe(false)
   })
 })
 
 describe('getChaseChargeTotalCents', () => {
-  it('adds Chase expenses, subtracts Chase credits, and ignores other activity', () => {
+  it('adds Chase expenses, subtracts refunds and payments, and ignores other activity', () => {
     const categoryGroups = buildCategoryGroups()
     const activities = [
       {
@@ -280,10 +286,16 @@ describe('getChaseChargeTotalCents', () => {
         source: 'other',
       },
       {
-        id: 'chase-debt-payment',
+        id: 'generic-debt-payment',
         categoryId: 'debt:debt',
         amountCents: 2000,
         source: 'chase',
+      },
+      {
+        id: 'chase-card-payment',
+        categoryId: 'debt:chase-card-payment',
+        amountCents: 2000,
+        source: 'huntington',
       },
       {
         id: 'chase-paycheck',
@@ -308,12 +320,34 @@ describe('getChaseChargeTotalCents', () => {
     expect(getChaseChargeTotalCents({
       groups: categoryGroups,
       activities,
-    })).toBe(3750)
+    })).toBe(1750)
     expect(getChaseChargeTotalCents({
       groups: categoryGroups,
       activities,
       excludedActivityIds: ['chase-expense'],
-    })).toBe(-1250)
+    })).toBe(-3250)
+  })
+
+  it('keeps a negative balance when payments exceed recorded Chase charges', () => {
+    const categoryGroups = buildCategoryGroups()
+
+    expect(getChaseChargeTotalCents({
+      groups: categoryGroups,
+      activities: [
+        {
+          id: 'chase-charge',
+          categoryId: 'monthly-misc:kroger-giant-eagle',
+          amountCents: 3000,
+          source: 'chase',
+        },
+        {
+          id: 'chase-payment',
+          categoryId: 'debt:chase-card-payment',
+          amountCents: 5000,
+          source: 'huntington',
+        },
+      ],
+    })).toBe(-2000)
   })
 })
 
