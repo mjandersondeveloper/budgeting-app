@@ -117,9 +117,9 @@ export function summarizeBudget({ groups, budgets, activities }) {
     actualExpensesWithDebtCents
   const actualSurplusCents =
     actualIncomeCents - actualExpensesCents - actualDebtCents - actualSavingsCents
-  const perPersonFunMoneyCents = Math.trunc(actualSurplusCents / 2)
+  const perPersonFunMoneyCents = Math.trunc(cashFlowRemainingCents / 2)
   const firstFunMoneyCents =
-    perPersonFunMoneyCents + (actualSurplusCents % 2)
+    perPersonFunMoneyCents + (cashFlowRemainingCents % 2)
 
   for (const group of byGroup) {
     if (group.type !== 'allocation') continue
@@ -155,7 +155,7 @@ export function summarizeBudget({ groups, budgets, activities }) {
     actualSavingsCents,
     actualSurplusCents,
     perPersonFunMoneyCents,
-    plannedFunMoneyCents: actualSurplusCents,
+    plannedFunMoneyCents: cashFlowRemainingCents,
     actualFunMoneyCents: groupTotal('allocation', 'actualCents'),
   }
 }

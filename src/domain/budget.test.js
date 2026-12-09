@@ -55,13 +55,13 @@ describe('summarizeBudget', () => {
     })
 
     expect(summary.actualSurplusCents).toBe(44800)
-    expect(summary.perPersonFunMoneyCents).toBe(22400)
+    expect(summary.perPersonFunMoneyCents).toBe(38150)
     expect(summary.actualFunMoneyCents).toBe(1000)
     expect(summary.actualExpensesCents).toBe(3700)
     expect(summary.cashFlowRemainingCents).toBe(76300)
-    expect(summary.plannedFunMoneyCents).toBe(44800)
+    expect(summary.plannedFunMoneyCents).toBe(76300)
     expect(summary.byGroup.find((group) => group.id === 'fun').categories
-      .map((category) => category.plannedCents)).toEqual([22400, 22400])
+      .map((category) => category.plannedCents)).toEqual([38150, 38150])
   })
 
   it('splits odd cents without losing the total', () => {
@@ -171,7 +171,7 @@ describe('summarizeBudget', () => {
     const categoryGroups = buildCategoryGroups()
     const summary = summarizeBudget({
       groups: categoryGroups,
-      budgets: {},
+      budgets: { 'income:marcus-after-tax-income': 10000 },
       activities: [
         { categoryId: 'income:marcus-after-tax-income', amountCents: 10000 },
       ],
@@ -200,7 +200,7 @@ describe('summarizeBudget', () => {
     })
     const funMoney = summary.byGroup.find((group) => group.id === 'fun')
 
-    expect(funMoney.plannedCents).toBe(-10000)
+    expect(funMoney.plannedCents).toBe(-19000)
     expect(funMoney.isOverBudget).toBe(false)
     expect(funMoney.categories.every((category) => !category.isOverBudget)).toBe(true)
   })
@@ -255,6 +255,8 @@ describe('summarizeBudget', () => {
     expect(summary.actualExpensesCents).toBe(26000)
     expect(debtGroup.actualCents).toBe(6000)
     expect(summary.cashFlowRemainingCents).toBe(66000)
+    expect(summary.perPersonFunMoneyCents).toBe(33000)
+    expect(summary.plannedFunMoneyCents).toBe(66000)
     expect(incomeGroup.plannedCents).toBe(100000)
     expect(credits.plannedCents).toBe(0)
     expect(

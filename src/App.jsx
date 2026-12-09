@@ -202,14 +202,21 @@ export function App({
     [groups, budgets, monthActivities],
   )
   const chaseTotalCents = useMemo(
-    () => getChaseChargeTotalCents({
-      groups,
-      activities,
-      excludedActivityIds: Object.values(
-        data?.chaseResetActivityIdsByMonth ?? {},
-      ).flat(),
-    }),
-    [groups, activities, data?.chaseResetActivityIdsByMonth],
+    () => {
+      const chaseResetActivityIdsByMonth =
+        data?.chaseResetActivityIdsByMonth ?? {}
+      const excludedActivityIds = Object.entries(chaseResetActivityIdsByMonth)
+        .filter(([resetMonth]) => resetMonth <= month)
+        .flatMap(([, activityIds]) => activityIds)
+
+      return getChaseChargeTotalCents({
+        groups,
+        activities,
+        asOfMonth: month,
+        excludedActivityIds,
+      })
+    },
+    [groups, activities, month, data?.chaseResetActivityIdsByMonth],
   )
 
   function persist(nextData) {
@@ -751,6 +758,46 @@ function PageHeading({ eyebrow, title, description, action }) {
   )
 }
 
+function HelpTooltip({ label, id, children }) {
+  const [isOpen, setIsOpen] = useState(false)
+  const helpRef = useRef(null)
+
+  useEffect(() => {
+    if (!isOpen) return undefined
+
+    const closeIfOutside = (event) => {
+      if (!helpRef.current?.contains(event.target)) {
+        setIsOpen(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', closeIfOutside)
+    document.addEventListener('focusin', closeIfOutside)
+    return () => {
+      document.removeEventListener('pointerdown', closeIfOutside)
+      document.removeEventListener('focusin', closeIfOutside)
+    }
+  }, [isOpen])
+
+  return (
+    <span ref={helpRef} className={`help-tooltip${isOpen ? ' is-open' : ''}`}>
+      <button
+        type="button"
+        className="help-tooltip-trigger"
+        aria-label={label}
+        aria-describedby={id}
+        aria-expanded={isOpen}
+        onClick={() => setIsOpen((currentlyOpen) => !currentlyOpen)}
+      >
+        <span aria-hidden="true">?</span>
+      </button>
+      <span className="help-tooltip-content" id={id} role="tooltip">
+        {children}
+      </span>
+    </span>
+  )
+}
+
 function BudgetReviewSummary({ groups }) {
   const categories = groups.flatMap((group) => group.categories)
   const overBudgetCount = categories.filter((category) => category.isOverBudget).length
@@ -885,7 +932,17 @@ function OverviewPage({
           </div>
         </div>
         <div className="cashflow-summary-total">
-          <span>Cash flow remaining</span>
+          <div className="cashflow-summary-total-copy">
+            <div className="cashflow-summary-label">
+              <span>Cash flow remaining</span>
+              <HelpTooltip
+                label="How cash flow remaining is calculated"
+                id="cashflow-remaining-help"
+              >
+                Budgeted monthly income + actual credits − budgeted savings − actual expenses and debt.
+              </HelpTooltip>
+            </div>
+          </div>
           <strong className={summary.cashFlowRemainingCents < 0 ? 'is-negative' : 'is-positive'}>
             {formatMoney(summary.cashFlowRemainingCents)}
           </strong>
@@ -994,7 +1051,15 @@ function OverviewPage({
         <div className="fun-money-checkin-heading">
           <div>
             <p className="eyebrow">FUN MONEY</p>
-            <h2>Activity check-in</h2>
+            <div className="fun-money-checkin-title">
+              <h2>Activity check-in</h2>
+              <HelpTooltip
+                label="How fun money is allocated"
+                id="fun-money-allocation-help"
+              >
+                Each person's planned allocation is half of cash flow remaining. Any extra cent goes to the first person listed.
+              </HelpTooltip>
+            </div>
           </div>
           <p>Recorded spending compared with each person's allocation.</p>
         </div>
@@ -1204,7 +1269,7 @@ function ActivityPage({
           </button>
         }
       />
-      <ChaseTotalPanel chaseTotalCents={chaseTotalCents} />
+      <ChaseTotalPanel chaseTotalCents={chaseTotalCents} month={month} />
       <section className="panel activity-panel">
         <div className="panel-toolbar">
           <div>
@@ -1236,15 +1301,15 @@ function ActivityPage({
   )
 }
 
-function ChaseTotalPanel({ chaseTotalCents }) {
+function ChaseTotalPanel({ chaseTotalCents, month }) {
   return (
     <section className="panel chase-total-panel" aria-label="Chase card balance">
       <div className="chase-total-copy">
         <p className="eyebrow">CHASE CREDIT CARD</p>
         <h2>Recorded balance</h2>
         <p>
-          Chase charges and refunds, less entries categorized as Chase Card Payment.
-          It carries across months, and payments are excluded from budget spending.
+          Balance as of {getMonthLabel(month)}. Chase charges and refunds, less recorded
+          card payments; unpaid amounts carry forward. Payments are excluded from budget spending.
         </p>
       </div>
       <strong className="chase-total-amount">{formatMoney(chaseTotalCents)}</strong>
@@ -1603,6 +1668,18 @@ function ActivityForm({ activity, groups, error, onClose, onSubmit }) {
     activity?.source && activity.source !== 'unassigned' ? activity.source : '',
   )
   const [note, setNote] = useState(activity?.note ?? '')
+  useEffect(() => {
+    const bodyOverflow = document.body.style.overflow
+    const documentOverflow = document.documentElement.style.overflow
+    document.body.style.overflow = 'hidden'
+    document.documentElement.style.overflow = 'hidden'
+
+    return () => {
+      document.body.style.overflow = bodyOverflow
+      document.documentElement.style.overflow = documentOverflow
+    }
+  }, [])
+
   const selectedCategory = groups
     .flatMap((group) => group.categories)
     .find((category) => category.id === categoryId)

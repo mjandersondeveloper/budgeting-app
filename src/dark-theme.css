@@ -475,7 +475,18 @@ body,
   background: #1b2b20;
 }
 
-.cashflow-summary-total > span {
+.cashflow-summary-label {
+  color: #dce5de;
+}
+
+.help-tooltip-trigger {
+  border-color: #78907d;
+  color: #c4d2c7;
+}
+
+.help-tooltip-content {
+  border-color: #425845;
+  background: #202b23;
   color: #dce5de;
 }
 
@@ -684,6 +695,15 @@ body,
   border-color: #34443a;
   background: #202a23;
   color: #c3cec6;
+}
+
+@media (hover: hover) {
+  .activity-dialog .dialog-close:hover,
+  .activity-dialog .dialog-actions > .button-secondary:hover {
+    border-color: #a44d43;
+    background: #412723;
+    color: #ffb4a9;
+  }
 }
 
 .activity-form label {

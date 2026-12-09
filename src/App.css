@@ -971,6 +971,12 @@
   font-size: 15px;
 }
 
+.fun-money-checkin-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
 .fun-money-checkin-heading > p {
   margin: 0;
   color: #879188;
@@ -1207,13 +1213,81 @@
   background: #f4faf4;
 }
 
-.cashflow-summary-total > span {
+.cashflow-summary-total-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.cashflow-summary-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   color: #526057;
   font-size: 16px;
   font-weight: 650;
 }
 
+.help-tooltip {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.help-tooltip-trigger {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #87978a;
+  border-radius: 50%;
+  background: transparent;
+  color: #647568;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.help-tooltip-content {
+  position: absolute;
+  z-index: 20;
+  bottom: calc(100% - 1px);
+  left: 0;
+  width: min(280px, calc(100vw - 48px));
+  padding: 10px 12px;
+  border: 1px solid #d8e0d9;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 5px 16px rgb(31 48 36 / 16%);
+  color: #526057;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.help-tooltip-trigger:focus-visible + .help-tooltip-content,
+.help-tooltip.is-open .help-tooltip-content {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  .help-tooltip:hover .help-tooltip-content {
+    opacity: 1;
+    pointer-events: auto;
+    visibility: visible;
+  }
+}
+
 .cashflow-summary-total strong {
+  flex: 0 0 auto;
   color: #427350;
   font-size: 16px;
   font-variant-numeric: tabular-nums;
@@ -1804,6 +1878,20 @@
   color: #758078;
   cursor: pointer;
   font-size: 20px;
+  transition: background 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.activity-dialog .dialog-actions > .button-secondary {
+  transition: background 130ms ease, border-color 130ms ease, color 130ms ease, transform 130ms ease;
+}
+
+@media (hover: hover) {
+  .activity-dialog .dialog-close:hover,
+  .activity-dialog .dialog-actions > .button-secondary:hover {
+    border-color: #d97a70;
+    background: #fff0ee;
+    color: #b4483b;
+  }
 }
 
 .activity-form {

@@ -113,6 +113,20 @@ describe('budget app phase 1', () => {
       .toBeInTheDocument()
     const result = within(cashFlow).getByText(expectedAmount)
     expect(result.closest('strong')).toHaveClass(expectedTone)
+    const helpButton = within(cashFlow).getByRole('button', {
+      name: 'How cash flow remaining is calculated',
+    })
+    expect(within(cashFlow).getByRole('tooltip')).toHaveTextContent(
+      'Budgeted monthly income + actual credits − budgeted savings − actual expenses and debt.',
+    )
+    expect(helpButton).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(helpButton)
+    expect(helpButton).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(helpButton)
+    expect(helpButton).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(helpButton)
+    fireEvent.pointerDown(document.body)
+    expect(helpButton).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('shows one add activity action on the empty Activity page', async () => {
@@ -124,6 +138,13 @@ describe('budget app phase 1', () => {
 
     expect(screen.getAllByRole('button', { name: /add.*activity/i })).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Add activity' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Add activity' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add activity' })
+    expect(document.body.style.overflow).toBe('hidden')
+    expect(document.documentElement.style.overflow).toBe('hidden')
+    await user.click(within(dialog).getByRole('button', { name: 'Close form' }))
+    expect(document.body.style.overflow).toBe('')
+    expect(document.documentElement.style.overflow).toBe('')
   })
 
   it('hides shared status badges and the cloud-saved message', async () => {
@@ -610,6 +631,7 @@ describe('budget app phase 1', () => {
     const month = getCurrentMonthKey()
     const data = createInitialBudgetData(month)
     data.budgetTemplate = {
+      'income:marcus-after-tax-income': 10000,
       'home-bills:mortgage': actualExpensesCents,
     }
     data.activities = [
@@ -644,6 +666,15 @@ describe('budget app phase 1', () => {
     render(<App />)
 
     expect(screen.getByText('Activity check-in')).toBeInTheDocument()
+    const funMoneyCheckin = screen.getByRole('region', {
+      name: 'Fun money activity check-in',
+    })
+    expect(within(funMoneyCheckin).getByRole('button', {
+      name: 'How fun money is allocated',
+    })).toBeInTheDocument()
+    expect(within(funMoneyCheckin).getByRole('tooltip')).toHaveTextContent(
+      "Each person's planned allocation is half of cash flow remaining. Any extra cent goes to the first person listed.",
+    )
     expect(screen.getByRole('region', { name: 'Monthly cash flow' }))
       .toBeInTheDocument()
     for (const [index, person] of ['Marcus', 'Alexa'].entries()) {
@@ -833,6 +864,15 @@ describe('budget app phase 1', () => {
     const chasePanel = screen.getByRole('region', {
       name: 'Chase card balance',
     })
+    expect(within(chasePanel).getByText('$110.00')).toBeInTheDocument()
+    const monthPicker = screen.getByLabelText('Budget month')
+    fireEvent.change(monthPicker, { target: { value: previousMonth } })
+    expect(within(chasePanel).getByText('$90.00')).toBeInTheDocument()
+    expect(chasePanel).toHaveTextContent(`Balance as of ${getMonthLabel(previousMonth)}`)
+
+    const [year, monthNumber] = month.split('-').map(Number)
+    const futureMonth = getCurrentMonthKey(new Date(year, monthNumber, 1))
+    fireEvent.change(monthPicker, { target: { value: futureMonth } })
     expect(within(chasePanel).getByText('$110.00')).toBeInTheDocument()
     expect(
       within(chasePanel).queryByRole('button', { name: /reset chase total/i }),

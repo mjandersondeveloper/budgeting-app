@@ -3,6 +3,7 @@ import { CREDITS_CATEGORY_ID } from '../data/categories'
 export function getChaseChargeTotalCents({
   groups,
   activities,
+  asOfMonth,
   excludedActivityIds = [],
 }) {
   const categoriesById = new Map(
@@ -11,6 +12,12 @@ export function getChaseChargeTotalCents({
   const excludedIds = new Set(excludedActivityIds)
 
   return activities.reduce((total, activity) => {
+    if (
+      asOfMonth &&
+      (!activity.date || activity.date.slice(0, 7) > asOfMonth)
+    ) {
+      return total
+    }
     if (excludedIds.has(activity.id)) return total
 
     const category = categoriesById.get(activity.categoryId)
