@@ -905,6 +905,13 @@
   background: #f0f5f1;
 }
 
+@media (hover: hover) {
+  .activity-row-menu-options button.danger-text:hover {
+    background: #fff0ee;
+    color: #b4483b;
+  }
+}
+
 .activity-actions {
   display: flex;
   gap: 10px;

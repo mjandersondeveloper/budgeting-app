@@ -423,6 +423,13 @@ body,
   background: #202b23;
 }
 
+@media (hover: hover) {
+  .activity-row-menu-options button.danger-text:hover {
+    background: #412723;
+    color: #ffb4a9;
+  }
+}
+
 .activity-amount {
   color: #dce5de;
 }
