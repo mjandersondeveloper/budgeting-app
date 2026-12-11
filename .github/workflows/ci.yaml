@@ -27,7 +27,7 @@ jobs:
 
       - name: Install app and Functions dependencies
         run: |
-          npm ci
+          npm install
           npm ci --prefix functions
 
       - name: Run lint
@@ -55,7 +55,7 @@ jobs:
 
       - name: Install app and Functions dependencies
         run: |
-          npm ci
+          npm install
           npm ci --prefix functions
 
       - name: Run tests
@@ -77,7 +77,7 @@ jobs:
           node-version: 22
 
       - name: Install app dependencies
-        run: npm ci
+        run: npm install
 
       - name: Build app
         run: npm run build
