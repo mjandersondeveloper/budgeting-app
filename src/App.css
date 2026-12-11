@@ -2043,13 +2043,17 @@
 }
 
 @media (max-width: 760px) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   .help-tooltip-content {
     position: fixed;
     right: auto;
     bottom: calc(76px + env(safe-area-inset-bottom, 0px));
     left: 50%;
-    width: calc(100vw - 32px);
-    max-width: 360px;
+    width: min(320px, calc(100vw - 32px));
     box-sizing: border-box;
     transform: translateX(-50%);
   }
