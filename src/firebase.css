@@ -235,12 +235,8 @@
 }
 
 .household-access-card {
-  grid-column: 1 / -1;
+  grid-column: 1;
   border-color: #31523a;
-}
-
-.household-access-card .button {
-  margin-top: 3px;
 }
 
 .invite-code-panel {
@@ -273,11 +269,6 @@
 .invite-code-panel small {
   color: #87958b;
   font-size: 12px;
-}
-
-.sign-out-button {
-  display: block;
-  margin-top: 18px !important;
 }
 
 @media (max-width: 520px) {

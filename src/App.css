@@ -1727,6 +1727,17 @@
   gap: 14px;
 }
 
+.shared-settings-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.household-access-card,
+.backup-restore-card {
+  width: 100%;
+  min-width: 0;
+}
+
 .settings-card {
   padding: 21px;
 }
@@ -1776,6 +1787,14 @@
   line-height: 1.25;
   text-align: center;
   font-size: var(--button-font-size);
+}
+
+.household-access-actions-single {
+  grid-template-columns: 1fr;
+}
+
+.household-access-actions .button {
+  margin-top: 0 !important;
 }
 
 .settings-warning {
@@ -2420,6 +2439,10 @@
 
   .settings-card {
     padding: 17px;
+  }
+
+  .settings-actions {
+    grid-template-columns: 1fr;
   }
 
   .mobile-nav {

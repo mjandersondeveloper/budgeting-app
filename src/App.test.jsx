@@ -151,7 +151,14 @@ describe('budget app phase 1', () => {
     const user = userEvent.setup()
     const data = createInitialBudgetData(getCurrentMonthKey())
 
-    render(<App shared householdId="test-household" initialData={data} />)
+    render(
+      <App
+        shared
+        householdId="test-household"
+        initialData={data}
+        canCreateInvite
+      />,
+    )
 
     expect(document.querySelector('.phase-banner')).not.toBeInTheDocument()
     expect(document.querySelector('.local-card')).not.toBeInTheDocument()
@@ -162,6 +169,18 @@ describe('budget app phase 1', () => {
     expect(
       screen.queryByText('Changes sync to the shared household.'),
     ).not.toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'Settings' })[0])
+    const settingsGrid = document.querySelector('.shared-settings-grid')
+    const householdCard = settingsGrid.querySelector('.household-access-card')
+    expect(householdCard).toBeInTheDocument()
+    expect(settingsGrid.querySelector('.backup-restore-card')).toBeInTheDocument()
+    expect(householdCard.nextElementSibling).toBe(
+      settingsGrid.querySelector('.backup-restore-card'),
+    )
+    const householdActions = householdCard.querySelector('.household-access-actions')
+    expect(householdActions).toHaveClass('settings-actions')
+    expect(householdActions).toHaveTextContent('Create one-time invite code')
+    expect(householdActions).toHaveTextContent('Sign out')
   })
 
   it('shows the ten latest activities with their dates in Recent', () => {

@@ -1503,14 +1503,17 @@ function SettingsPage({
           ? 'Manage household access and keep a safe copy of your shared data.'
           : 'Keep a safe copy of this browser’s budget data.'}
       />
-      <div className="settings-grid">
+      <div className={`settings-grid${shared ? ' shared-settings-grid' : ''}`}>
         {shared && (
           <section className="panel settings-card household-access-card">
             <p className="eyebrow">HOUSEHOLD ACCESS</p>
             <h2>{householdName}</h2>
             <p>Signed in as {userEmail}. Both household members can view and update the same live budget.</p>
-            {canCreateInvite ? (
-              <>
+            {!canCreateInvite && (
+              <p className="privacy-caption">Only the household owner can create an invitation.</p>
+            )}
+            <div className={`settings-actions household-access-actions${canCreateInvite ? '' : ' household-access-actions-single'}`}>
+              {canCreateInvite && (
                 <button
                   className="button button-primary"
                   onClick={onCreateInvite}
@@ -1518,24 +1521,22 @@ function SettingsPage({
                 >
                   {isCreatingInvite ? 'Creating code…' : 'Create one-time invite code'}
                 </button>
-                {invite && (
-                  <div className="invite-code-panel" role="status">
-                    <p>Share this code privately. It can be used once and expires in 24 hours.</p>
-                    <code>{invite.code}</code>
-                    <small>Expires {new Date(invite.expiresAt).toLocaleString()}</small>
-                    <button className="text-button" onClick={onClearInvite}>Hide code</button>
-                  </div>
-                )}
-              </>
-            ) : (
-              <p className="privacy-caption">Only the household owner can create an invitation.</p>
+              )}
+              <button className="button button-secondary" onClick={onSignOut}>Sign out</button>
+            </div>
+            {canCreateInvite && invite && (
+              <div className="invite-code-panel" role="status">
+                <p>Share this code privately. It can be used once and expires in 24 hours.</p>
+                <code>{invite.code}</code>
+                <small>Expires {new Date(invite.expiresAt).toLocaleString()}</small>
+                <button className="text-button" onClick={onClearInvite}>Hide code</button>
+              </div>
             )}
             {inviteError && <p className="auth-error" role="alert">{inviteError}</p>}
-            <button className="button button-secondary sign-out-button" onClick={onSignOut}>Sign out</button>
           </section>
         )}
 
-        <section className="panel settings-card">
+        <section className="panel settings-card backup-restore-card">
           <p className="eyebrow">BACKUP & RESTORE</p>
           <h2>Full backup</h2>
           <p>{shared
