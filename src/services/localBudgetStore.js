@@ -13,6 +13,7 @@ const retiredCategoryIds = {
   'insurance:long-term-care-ins': 'monthly-misc:healthcare',
   'insurance:dental-insurance': 'monthly-misc:healthcare',
 }
+const archivedCategoryIds = new Set(['car:car-payment'])
 const retiredGroupIds = {
   'monthly-misc': 'personal-lifestyle',
   insurance: 'personal-lifestyle',
@@ -250,6 +251,7 @@ function validateCategories(customCategories, categoryNameOverrides) {
   }
 
   const validCategoryIds = new Set(categoryIds)
+  for (const categoryId of archivedCategoryIds) validCategoryIds.add(categoryId)
   const namesByGroup = new Map()
   const registerName = (groupId, name) => {
     const normalized = name.trim().toLowerCase()
@@ -266,7 +268,7 @@ function validateCategories(customCategories, categoryNameOverrides) {
 
   for (const [categoryId, name] of Object.entries(categoryNameOverrides)) {
     if (
-      !categoryById.has(categoryId) ||
+      (!categoryById.has(categoryId) && !archivedCategoryIds.has(categoryId)) ||
       typeof name !== 'string' ||
       !name.trim() ||
       name.trim().length > 60

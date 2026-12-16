@@ -116,7 +116,6 @@ describe('summarizeBudget', () => {
         'home-bills:internet': 0,
         'custom-bill': 100,
         'car:car-insurance': 100,
-        'car:car-payment': 100,
         'memberships:spotify': 50,
         'savings:joint-savings': 200,
         'savings:joint-stocks': 0,
@@ -147,8 +146,6 @@ describe('summarizeBudget', () => {
       .toMatchObject({ isMissingRequiredEntry: true })
     expect(car.categories.find((category) => category.id === 'car:car-insurance'))
       .toMatchObject({ isMissingRequiredEntry: false })
-    expect(car.categories.find((category) => category.id === 'car:car-payment'))
-      .toMatchObject({ isMissingRequiredEntry: true })
     expect(car.categories.find((category) => category.id === 'car:gas'))
       .toMatchObject({ isMissingRequiredEntry: false })
     expect(memberships.categories.find((category) => category.id === 'memberships:spotify'))
@@ -165,6 +162,23 @@ describe('summarizeBudget', () => {
       .toMatchObject({ isMissingRequiredEntry: true })
     expect(income.categories.find((category) => category.id === 'income:extra-income'))
       .toMatchObject({ isMissingRequiredEntry: false })
+  })
+
+  it('flags planned debt payments as missing and excludes the Chase transfer', () => {
+    const summary = summarizeBudget({
+      groups: buildCategoryGroups(),
+      budgets: { 'debt:debt': 100 },
+      activities: [],
+    })
+    const debt = summary.byGroup.find((group) => group.id === 'debt')
+
+    expect(debt.hasMissingRequiredEntry).toBe(true)
+    expect(debt.categories).toEqual([
+      expect.objectContaining({
+        id: 'debt:debt',
+        isMissingRequiredEntry: true,
+      }),
+    ])
   })
 
   it('does not treat fun-money allocations as required entries', () => {

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { categories, categoryGroups } from './categories'
 
 describe('budget category groups', () => {
-  it('keeps car insurance and future car payments under Car', () => {
+  it('keeps car insurance under Car without a Car Payment category', () => {
     const car = categoryGroups.find((group) => group.id === 'car')
     expect(car.categories.map((category) => category.name)).toContain('Car Insurance')
-    expect(car.categories.map((category) => category.name)).toContain('Car Payment')
+    expect(car.categories.map((category) => category.name)).not.toContain('Car Payment')
     expect(categories.some((category) => category.id === 'insurance:car-insurance')).toBe(false)
   })
 
@@ -36,6 +36,7 @@ describe('budget category groups', () => {
         aliases: ['Debt'],
       }),
     ]))
+    expect(debt.requiresMonthlyEntry).toBe(true)
     expect(debt.categories[0].id).toBe('debt:chase-card-payment')
   })
 })

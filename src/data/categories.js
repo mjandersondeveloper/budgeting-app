@@ -46,7 +46,6 @@ export const categoryGroups = [
       makeCategory('car', 'Maintenance', 'expense'),
       makeCategory('car', 'Parking', 'expense'),
       makeRequiredCategory('car', 'Car Insurance'),
-      makeRequiredCategory('car', 'Car Payment'),
     ],
   },
   {
@@ -131,6 +130,7 @@ export const categoryGroups = [
     id: 'debt',
     name: 'Debt Payments',
     type: 'debt',
+    requiresMonthlyEntry: true,
     sheetHeading: 'MONTHLY DEBT PAYMENTS',
     categories: [
       {

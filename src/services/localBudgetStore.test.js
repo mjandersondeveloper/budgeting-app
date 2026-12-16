@@ -101,6 +101,26 @@ describe('local budget storage', () => {
     expect(restored.budgetTemplate).not.toHaveProperty('insurance:health-insurance')
   })
 
+  it('preserves existing Car Payment history after the category is removed', () => {
+    const legacy = createInitialBudgetData('2026-11')
+    legacy.budgetTemplate['car:car-payment'] = 25000
+    legacy.budgetsByMonth['2026-11'] = { 'car:car-payment': 25000 }
+    legacy.activities.push({
+      id: 'old-car-payment',
+      description: 'Car payment',
+      amountCents: 25000,
+      categoryId: 'car:car-payment',
+      date: '2026-11-18',
+      source: 'unassigned',
+    })
+
+    const restored = importBudgetBackup(JSON.stringify(legacy))
+
+    expect(restored.budgetTemplate['car:car-payment']).toBe(25000)
+    expect(restored.budgetsByMonth['2026-11']['car:car-payment']).toBe(25000)
+    expect(restored.activities[0].categoryId).toBe('car:car-payment')
+  })
+
   it('rejects custom categories with an unsupported group type', () => {
     const invalid = createInitialBudgetData('2026-11')
     invalid.customCategories.push({
